@@ -102,7 +102,7 @@ class ScreenTest {
         rule.onNodeWithText("Meeting").assertExists()
         rule.onNodeWithText("Dentist").assertDoesNotExist()
         // Only in the note: the row shows that piece
-        field("Search").performTextReplacement("card")
+        rule.onNode(hasSetTextAction()).performTextReplacement("card")
         waitFor { isThere("Bring the insurance card") }
         rule.onNodeWithText("Dentist").assertExists()
         picture("search-note")
