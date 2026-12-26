@@ -1,0 +1,109 @@
+# Plan
+
+Calendar (`calendar.app`) is a new, basic calendar for Android 11 and up, arm64. It has the look of Gallery and NoteSync.
+English only, dark by default. No internet permission, no Google Play services, no ads, no tracking.
+
+A step is done when its tests are green. Nothing is built, locally or on GitHub, before the owner says so.
+
+**27 December 2026:** the code and the tests for all steps are written, but nothing has been compiled or run yet, and nothing was
+tried on a phone. There are no pictures in the README.
+
+## Decided by the owner, 27 December 2026
+
+- Events are in the app's own database, not in Android's calendar.
+- Keep it basic. No time zones.
+- Simple repeats (every day, week, month or year), one reminder for an event, and automatic backup. First left out, then
+  brought back the same day.
+- Two views: the month with the events of the chosen day, and the week.
+- Calendars (Work, Family) are told apart by a small color square.
+- Backup in the settings.
+- 24-hour time everywhere, whatever the phone is set to.
+- The events in the week view stay smaller than the 48 dp of the design: seven days don't fit a phone otherwise.
+
+Taken over from Contacts and Messages, not asked again: new code in Kotlin and Compose instead of a fork, the name of the package,
+Android 11 and up, AGPL-3.0, tests on GitHub.
+
+## What it can't do
+
+- **Repeat in complicated ways.** No "every second week", "Monday and Thursday" or "last Friday of the month".
+- **Remind you twice** of the same event, or ring until you answer. A reminder is one notification.
+- **Show events of Google, Outlook or other apps**, and they can't see the ones here.
+- **Keep events after it is removed.** Removing the app deletes them, unless there is a backup.
+
+## Steps
+
+1. **Start**: project, look, GitHub workflow, database, month with the events of the day, add, edit, repeats, delete with undo.
+2. **Reminders**: one for each event, also after a restart of the phone.
+3. **Week and calendars**: the week view, calendars with name and color, search.
+4. **Backup**: back up, restore and automatic backup in the settings, light theme.
+5. **Release**: icon, README with pictures, first signed APK for others.
+
+Try it on a real phone after step 2: whether reminders come on time can't be seen in tests. Don't rely on it alone before step 4.
+
+## Pages
+
+| Page | What is there |
+|---|---|
+| Month | Title row with "December 2026", search, plus and menu. Tabs: Month, Week. The grid, at most three color squares under a day. Below it the events of the chosen day. Swipe for the next month, a tap on the title chooses a date |
+| Week | Seven days, all-day events at the top, hours below, a line for now. Events have a thin border and their color square. On a narrow phone names are cut, a tap opens the event |
+| Event | Name, all day, start, end, repeat (and until when), reminder, calendar, place, note. Name and time first. What was typed stays if the app is closed |
+| Calendars | Name and color, show or hide, add, rename, delete. Events of a hidden calendar still remind you |
+| Search | In the place of the title row: name, place and note. Hidden calendars are left out |
+| Settings | Week starts on, reminder for new events, notifications (opens Android's page), light theme, automatic backup, back up, restore, licences, check for updates (opens the browser), source |
+
+Main menu: Today, Calendars, Settings. Plus opens a new event on the chosen day, at the next full hour, one hour long.
+Today has a border in the text color, the chosen day the 2 dp line under it, so neither depends on color.
+
+## How it works
+
+**Time is what the clock says.** An event at 14:00 is saved as 14:00, without a zone. It stays at 14:00 when you travel or the clocks
+change. An end before the start can't be saved. An event that ends at midnight isn't shown on the next day.
+
+**Repeats** are every day, week, month or year, for ever or until a date. The event is saved once, and the days are worked out when
+they are shown. An event on the 31st comes on the last day of shorter months, one on 29 February on the 28th in other years. Editing or
+deleting asks "Only this one" or "All". "Only this one" leaves out that day, and an edited one becomes an event of its own.
+
+**Reminders** are none, at the start, or 10 minutes, 1 hour or 1 day before. For all-day events: at 9:00 on the day or the day before.
+The app sets one exact alarm, for the next reminder only, and sets it again when that one has rung, an event changes, the phone restarts,
+the clock or time zone changes, or the app is updated. A reminder missed while the phone was off comes when it is on again, if the event
+isn't over. Android is asked for notifications when the first reminder is set. If the answer is no, the event is saved anyway and a notice says
+that reminders are off. Some phones stop apps in the background to save battery: to check on a real phone.
+
+**The database** is Android's own SQLite with three tables: `calendars`, `events` and `skipped` (days left out of a repeat). No Room: three
+small tables don't need it, and the other apps don't have it either. One calendar, "My calendar", is there from the start and the last one can't be deleted.
+
+**Deleting an event** happens at once, with "Undo" for 5 seconds. Deleting a calendar with events asks first and says how many go with it.
+
+**Backup** is one `.ics` file, saved where you choose with Android's own file page, so no permission is needed. Other calendars can open
+it. It keeps repeats, reminders and the calendar's name and color as well. It is not encrypted: "Everyone who has the file can read it."
+
+**Automatic backup** writes the same file into a folder of your choice, once a day if something changed. It is taken over from Contacts:
+Android's `JobScheduler`, the newest 10 files are kept, a new file is complete before an old one is removed, and a notice says so
+if the folder is gone. It is off until a folder is chosen, and the settings show when the last one was made.
+
+**Restore** adds events and never deletes any. The same file twice doesn't make them double. A day that was changed by itself takes its place in
+the series that is here already. Files of other calendars work too, with
+two limits the app tells afterwards, with numbers: an event that repeats in a way this app doesn't know comes in once, and of several
+reminders only the first to ring is kept, moved to the nearest choice this app has. Times with a zone are changed to the time on this phone.
+
+**Google's cloud backup** of the app is switched off, so events don't leave the phone unasked. Moving to a new phone directly still
+works from Android 12 on, if the maker of the phone supports it.
+
+## Technology
+
+- The versions of Contacts and Messages: Kotlin 2.5.0, AGP 9.5.3, Compose BOM 2026.12.00, `minSdk` 30, `targetSdk` 37, arm64-v8a, one
+  module, no Hilt.
+- Permissions: notifications, exact alarms (`USE_EXACT_ALARM`, on Android 12 `SCHEDULE_EXACT_ALARM`), start after a reboot. Only
+  notifications are asked for. No access to calendar, contacts, files or the internet.
+- `ui/` comes from the design skill, `data/` has one file each for the database, repeats, reminders, `.ics`, backup and settings.
+- Tests with Robolectric, screenshots in dark and light, at normal and largest font, 360 dp wide. Must hold: an event survives backup and
+  restore unchanged, days and repeats are right over New Year, on the 31st, on 29 February and when the clocks change, and the next
+  reminder is set again after a restart.
+- The workflow of Contacts: tests, lint, signed arm64 APK, and a check that the app asks for no internet. The key comes from the
+  secrets of the repo and is never in it.
+
+## Left for later, only if missed
+
+- More repeats: every second week, several days of the week.
+- "Remind me again in 10 minutes" in the notification.
+- A widget, birthdays from contacts, a year view.

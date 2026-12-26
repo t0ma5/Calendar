@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Only for the moment before the first frame; the rest is in ui/Theme.kt -->
+    <style name="Theme.Calendar" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <!-- From Android 12 on, once the light theme was chosen -->
+    <style name="Theme.Calendar.Light">
+        <item name="android:windowBackground">@color/background_light</item>
+    </style>
+</resources>

@@ -1,0 +1,211 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Calendar</string>
+    <string name="back">Back</string>
+    <string name="cancel">Cancel</string>
+    <string name="close">Close</string>
+    <string name="menu">Menu</string>
+    <string name="undo">Undo</string>
+    <string name="save">Save</string>
+    <string name="change">Change</string>
+    <string name="choose">Choose</string>
+    <string name="delete">Delete</string>
+    <string name="again">Try again</string>
+    <string name="no_app">No app on this phone can do that</string>
+    <string name="cant_read">The events can\'t be read right now.</string>
+
+    <!-- Month and week -->
+    <string name="month">Month</string>
+    <string name="week">Week</string>
+    <string name="search">Search</string>
+    <string name="close_search">Close search</string>
+    <string name="new_event">New event</string>
+    <string name="choose_date">Choose a date</string>
+    <string name="no_events">No events</string>
+    <string name="nothing_found">Nothing found</string>
+    <string name="more_events">+%,d</string>
+    <plurals name="day_events">
+        <item quantity="one">%1$s, %2$,d event</item>
+        <item quantity="other">%1$s, %2$,d events</item>
+    </plurals>
+    <plurals name="more_events_spoken">
+        <item quantity="one">%,d more event</item>
+        <item quantity="other">%,d more events</item>
+    </plurals>
+
+    <!-- Days and times -->
+    <string name="today">Today</string>
+    <string name="yesterday">Yesterday</string>
+    <string name="tomorrow">Tomorrow</string>
+    <string name="all_day">All day</string>
+    <string name="span">%1$s – %2$s</string>
+    <string name="from_time">From %1$s</string>
+    <string name="until_time">Until %1$s</string>
+    <string name="month_before">Month before</string>
+    <string name="month_after">Month after</string>
+    <string name="year">Year</string>
+    <string name="wrong_year">A year from 1900 to 2199</string>
+    <string name="hour">Hour</string>
+    <string name="minutes">Minutes</string>
+    <string name="wrong_time">There is no such time</string>
+
+    <!-- One event -->
+    <string name="event">Event</string>
+    <string name="no_name">No name</string>
+    <string name="name">Name</string>
+    <string name="starts">Starts</string>
+    <string name="ends">Ends</string>
+    <string name="start_time">Time it starts</string>
+    <string name="end_time">Time it ends</string>
+    <string name="calendar">Calendar</string>
+    <string name="place">Place</string>
+    <string name="note">Note</string>
+    <string name="labelled">%1$s: %2$s</string>
+    <string name="type_name">Type a name first</string>
+    <string name="ends_too_early">It ends before it starts</string>
+    <string name="event_gone">This event is not here any more</string>
+    <string name="not_saved">This could not be saved. What you typed is still here.</string>
+    <string name="leave_title">Leave without saving?</string>
+    <string name="leave_text">What you changed here will be lost.</string>
+    <string name="leave">Leave</string>
+
+    <string name="repeat">Repeat</string>
+    <string name="repeat_never">Never</string>
+    <string name="repeat_day">Every day</string>
+    <string name="repeat_week">Every week</string>
+    <string name="repeat_month">Every month</string>
+    <string name="repeat_year">Every year</string>
+    <string name="repeat_until">Last day</string>
+    <string name="for_ever">For ever</string>
+    <string name="last_day_too_early">The last day is before the first</string>
+    <string name="repeat_too_long">It must be over before it comes again</string>
+    <string name="which_title">This event repeats</string>
+    <string name="which_save">Save it for this day only, or for all days?</string>
+    <string name="which_delete">Delete it on this day only, or on all days?</string>
+    <string name="only_this">Only this one</string>
+    <string name="all_of_them">All</string>
+    <string name="stop_title">Stop repeating?</string>
+    <string name="stop_text">Only the one on %1$s stays. The others, also those before it, are deleted. This can\'t be undone.</string>
+    <string name="stop">Stop</string>
+
+    <string name="reminder">Reminder</string>
+    <string name="reminders">Reminders</string>
+    <string name="reminder_never">None</string>
+    <string name="reminder_start">When it starts</string>
+    <string name="reminder_ten">10 minutes before</string>
+    <string name="reminder_hour">1 hour before</string>
+    <string name="reminder_day">1 day before</string>
+    <string name="reminder_that_day">On the day at %1$s</string>
+    <string name="reminder_day_before">The day before at %1$s</string>
+    <string name="reminders_off">This phone doesn\'t show the reminders of this app.</string>
+
+    <string name="deleted">Event deleted</string>
+    <string name="not_deleted">This could not be deleted and is still there</string>
+
+    <!-- Calendars -->
+    <string name="calendars">Calendars</string>
+    <string name="first_calendar">My calendar</string>
+    <string name="new_calendar">New calendar</string>
+    <string name="edit_calendar">Edit calendar</string>
+    <string name="show_calendar">Show %1$s</string>
+    <string name="hidden">Hidden</string>
+    <string name="calendars_note">The events of a hidden calendar are not shown, but they still remind you.</string>
+    <string name="name_taken">There is one with this name already</string>
+    <string name="color">Color</string>
+    <string name="color_blue">Blue</string>
+    <string name="color_red">Red</string>
+    <string name="color_green">Green</string>
+    <string name="color_orange">Orange</string>
+    <string name="color_purple">Purple</string>
+    <string name="color_teal">Teal</string>
+    <string name="color_pink">Pink</string>
+    <string name="color_gray">Gray</string>
+    <string name="color_own">Color it has now</string>
+    <string name="calendar_deleted">Calendar deleted</string>
+    <string name="delete_calendar_title">Delete “%1$s”?</string>
+    <plurals name="delete_calendar_text">
+        <item quantity="one">%,d event in it is deleted too. This can\'t be undone.</item>
+        <item quantity="other">%,d events in it are deleted too. This can\'t be undone.</item>
+    </plurals>
+
+    <!-- Files -->
+    <string name="busy">Wait until the other job is done</string>
+    <string name="cant_read_file">This file can\'t be read</string>
+    <string name="no_events_in_file">There are no events in this file</string>
+    <string name="all_known">All events of this file are here already</string>
+    <string name="restore">Restore</string>
+    <string name="restore_note">Adds the events of an .ics file. Nothing is deleted.</string>
+    <string name="restore_failed">The events could not be restored. Nothing was changed.</string>
+    <string name="save_failed">The events could not be saved in this file</string>
+    <plurals name="restore_title">
+        <item quantity="one">Restore %,d event?</item>
+        <item quantity="other">Restore %,d events?</item>
+    </plurals>
+    <plurals name="restore_known">
+        <item quantity="one">%,d more is here already and is left out.</item>
+        <item quantity="other">%,d more are here already and are left out.</item>
+    </plurals>
+    <plurals name="restore_once">
+        <item quantity="one">%,d event repeats in a way this app doesn\'t know. It comes in once.</item>
+        <item quantity="other">%,d events repeat in a way this app doesn\'t know. They come in once.</item>
+    </plurals>
+    <plurals name="restore_reminders">
+        <item quantity="one">The reminder of %,d event is changed to the nearest one this app has.</item>
+        <item quantity="other">The reminders of %,d events are changed to the nearest one this app has.</item>
+    </plurals>
+    <plurals name="restore_broken">
+        <item quantity="one">%,d can\'t be read and is left out.</item>
+        <item quantity="other">%,d can\'t be read and are left out.</item>
+    </plurals>
+    <plurals name="restore_others">
+        <item quantity="one">%,d task has no place in this app and is left out.</item>
+        <item quantity="other">%,d tasks have no place in this app and are left out.</item>
+    </plurals>
+    <plurals name="all_known_but">
+        <item quantity="one">All others are here already, but %,d can\'t be read</item>
+        <item quantity="other">All others are here already, but %,d can\'t be read</item>
+    </plurals>
+    <plurals name="restored">
+        <item quantity="one">%,d event restored</item>
+        <item quantity="other">%,d events restored</item>
+    </plurals>
+    <plurals name="saved">
+        <item quantity="one">%,d event backed up</item>
+        <item quantity="other">%,d events backed up</item>
+    </plurals>
+
+    <!-- Settings -->
+    <string name="settings">Settings</string>
+    <string name="settings_look">Look</string>
+    <string name="week_start">Week starts on</string>
+    <string name="week_start_phone">As usual in your country</string>
+    <string name="monday">Monday</string>
+    <string name="saturday">Saturday</string>
+    <string name="sunday">Sunday</string>
+    <string name="light_theme">Light theme</string>
+    <string name="new_reminder">Reminder for new events</string>
+    <string name="notifications">Notifications</string>
+    <string name="notifications_note">Sound and lock screen, in the settings of your phone</string>
+    <string name="settings_backup">Backup</string>
+    <string name="backup_on">Automatic backup</string>
+    <string name="backup_on_note">Once a day in a folder you choose, if something changed. Everyone who has the file can read it.</string>
+    <string name="backup_folder">Folder for automatic backup</string>
+    <string name="backup_now">Back up now</string>
+    <string name="backup_never">No backup yet</string>
+    <string name="backup_last">Last checked %1$s</string>
+    <string name="backup_off">Turn off automatic backup</string>
+    <string name="backup_off_note">The files that are there stay</string>
+    <string name="backup_done">Your events are backed up</string>
+    <string name="backup_empty">There are no events to back up</string>
+    <string name="backup_failed">The last backup failed. Maybe the folder is gone.</string>
+    <string name="backup_file">Back up into a file</string>
+    <string name="backup_file_note">All events as one .ics file. Everyone who has the file can read it.</string>
+    <string name="about">About</string>
+    <string name="licences">Licences</string>
+    <string name="licences_note">This app and the work of others in it</string>
+    <string name="licences_text">Calendar: AGPL-3.0\n\nThe font Montserrat: SIL Open Font License\n\nThe mark of GitHub, from Octicons: MIT\n\nAndroidX and Kotlin: Apache-2.0</string>
+    <string name="updates">Check for updates</string>
+    <string name="updates_note">Running version %1$s. Tap to see the latest release.</string>
+    <string name="source">Source code on GitHub</string>
+    <string name="no_browser">This phone has no browser. The address is %1$s</string>
+</resources>
