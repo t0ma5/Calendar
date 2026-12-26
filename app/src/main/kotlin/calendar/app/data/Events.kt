@@ -243,9 +243,39 @@ fun dueRings(events: List<Event>, last: Long, now: Long, zone: ZoneId): List<Rin
         .lastOrNull { it.at > after && now < maxOf(it.occurrence.over.millis(zone), it.at) + GRACE }
 }.sortedBy { it.at }
 
+fun partsOf(words: String): List<String> = words.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+
+// Where the parts are in a text, in order. What touches or overlaps is one.
+fun marks(text: String, parts: List<String>): List<IntRange> {
+    val all = parts.flatMap { part ->
+        generateSequence(text.indexOf(part, ignoreCase = true)) { text.indexOf(part, it + part.length, ignoreCase = true) }
+            .takeWhile { it >= 0 }.map { it until it + part.length }
+    }.sortedBy { it.first }
+    val joined = ArrayList<IntRange>()
+    for (one in all) {
+        val last = joined.lastOrNull()
+        if (last != null && one.first <= last.last + 1) joined[joined.lastIndex] = last.first..maxOf(last.last, one.last) else joined += one
+    }
+    return joined
+}
+
+// The piece of the note with a part that neither the name nor the place has
+fun excerpt(event: Event, parts: List<String>): String? {
+    val hidden = parts.filter { !event.name.contains(it, ignoreCase = true) && !event.place.contains(it, ignoreCase = true) }
+    val note = event.note.replace(Regex("\\s+"), " ").trim()
+    val at = marks(note, hidden).firstOrNull()?.first ?: return null
+    if (at <= BEFORE) return note.take(EXCERPT)
+    // From the start of a word, or from the part itself in a very long word
+    val space = note.indexOf(' ', at - BEFORE)
+    return "…" + note.substring(if (space in 0 until at) space + 1 else at).take(EXCERPT)
+}
+
+private const val BEFORE = 20
+private const val EXCERPT = 300
+
 // Every word must be somewhere in the event
 fun search(events: List<Event>, words: String, today: LocalDate): List<Occurrence> {
-    val parts = words.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val parts = partsOf(words)
     if (parts.isEmpty()) return emptyList()
     val found = events.filter { event ->
         val text = listOf(event.name, event.place, event.note).joinToString("\n").lowercase()

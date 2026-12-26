@@ -8,7 +8,10 @@ import calendar.app.data.Stored
 import calendar.app.data.changeAll
 import calendar.app.data.daysOf
 import calendar.app.data.dueRings
+import calendar.app.data.excerpt
+import calendar.app.data.marks
 import calendar.app.data.nextRing
+import calendar.app.data.partsOf
 import calendar.app.data.place
 import calendar.app.data.search
 import calendar.app.data.tooOld
@@ -210,6 +213,24 @@ class EventsTest {
         assertEquals(day("2027-05-05"), search(list, "birth", today).single().day)
         assertEquals(listOf(1L), search(list, " tamp  DENT ", today).map { it.event.id })
         assertTrue(search(list, "  ", today).isEmpty())
+    }
+
+    @Test
+    fun foundWords() {
+        assertEquals(listOf(0..3, 8..11), marks("Dentist dentist", partsOf("DENT")))
+        assertEquals(listOf(0..4), marks("Dentist", partsOf("dent enti")))
+        assertTrue(marks("Dentist", partsOf("gym")).isEmpty())
+        assertTrue(marks("Dentist", partsOf(" ")).isEmpty())
+    }
+
+    @Test
+    fun piecesOfNotes() {
+        val event = event("2027-01-01T10:00").copy(name = "Dentist", place = "Tampere", note = "Bring the card\nand the old pictures of the teeth")
+        // The name or the place shows it already
+        assertNull(excerpt(event, partsOf("dent tamp")))
+        assertEquals("Bring the card and the old pictures of the teeth", excerpt(event, partsOf("dent card")))
+        assertEquals("…pictures of the teeth", excerpt(event, partsOf("TEETH")))
+        assertEquals("…teeth", excerpt(event.copy(note = "x".repeat(40) + "teeth"), partsOf("teeth")))
     }
 
     @Test

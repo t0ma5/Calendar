@@ -5,7 +5,7 @@ English only, dark by default. No internet permission, no Google Play services, 
 
 A step is done when its tests are green. Nothing is built, locally or on GitHub, before the owner says so.
 
-**27 December 2026:** all steps are written. The tests are green on GitHub, and 0.1.3 is out as a test version. It was not tried on a phone yet:
+**27 December 2026:** all steps are written. The tests are green on GitHub, and test versions are out. It was not tried on a phone yet:
 above all whether reminders come on time.
 
 ## Decided by the owner, 27 December 2026
@@ -48,7 +48,7 @@ Try it on a real phone after step 2: whether reminders come on time can't be see
 | Week | Seven days, all-day events at the top, hours below, a line for now. Events have a thin border and their color square. On a narrow phone names are cut, a tap opens the event |
 | Event | Name, all day, start, end, repeat (and until when), reminder, calendar, place, note. Name and time first. What was typed stays if the app is closed |
 | Calendars | Name and color, show or hide, add, rename, delete. Events of a hidden calendar still remind you |
-| Search | In the place of the title row: name, place and note. Hidden calendars are left out |
+| Search | In the place of the title row: name, place and note. What was found is bright, the words around it are quiet. If it is only in the note, that piece of the note is shown. Hidden calendars are left out |
 | Settings | Week starts on, reminder for new events, notifications (opens Android's page), light theme, automatic backup, back up, restore, licences, check for updates (opens the browser), source |
 
 Main menu: Today, Calendars, Settings. Plus opens a new event on the chosen day, at the next full hour, one hour long.

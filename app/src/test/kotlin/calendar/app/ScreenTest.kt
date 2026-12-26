@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import calendar.app.data.Event
 import calendar.app.data.EventCalendar
 import calendar.app.data.Reminder
@@ -68,7 +69,7 @@ class ScreenTest {
             app.scope.launch {
                 val work = app.store.put(EventCalendar(0, "Work", 0xFFC85A54.toInt()))
                 val mine = app.store.calendars!!.first().id
-                app.store.put(Event(uid = "1", calendar = mine, name = "Dentist", place = "Hämeenkatu 1", start = today.atTime(10, 0), end = today.atTime(11, 0)))
+                app.store.put(Event(uid = "1", calendar = mine, name = "Dentist", place = "Hämeenkatu 1", note = "Bring the insurance card", start = today.atTime(10, 0), end = today.atTime(11, 0)))
                 app.store.put(Event(uid = "2", calendar = work, name = "Meeting", start = today.atTime(10, 30), end = today.atTime(12, 0), repeat = Repeat.WEEK))
                 app.store.put(Event(uid = "3", calendar = mine, name = "Holiday", start = today.atStartOfDay(), end = today.plusDays(2).atStartOfDay(), allDay = true))
             }
@@ -100,6 +101,11 @@ class ScreenTest {
         picture("search")
         rule.onNodeWithText("Meeting").assertExists()
         rule.onNodeWithText("Dentist").assertDoesNotExist()
+        // Only in the note: the row shows that piece
+        field("Search").performTextReplacement("card")
+        waitFor { isThere("Bring the insurance card") }
+        rule.onNodeWithText("Dentist").assertExists()
+        picture("search-note")
         press("Close search")
         rule.onNodeWithText("Dentist").assertExists()
     }

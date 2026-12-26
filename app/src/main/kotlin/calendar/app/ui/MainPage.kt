@@ -45,6 +45,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import calendar.app.R
@@ -55,7 +59,10 @@ import calendar.app.data.LastDay
 import calendar.app.data.Occurrence
 import calendar.app.data.Words
 import calendar.app.data.daysOf
+import calendar.app.data.excerpt
+import calendar.app.data.marks
 import calendar.app.data.nextRing
+import calendar.app.data.partsOf
 import calendar.app.data.search
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -215,14 +222,14 @@ private fun DayList(shown: Shown, day: LocalDate, words: Words, onOpen: (Occurre
         }
         items(list) { one ->
             val note = listOf(words.hours(one, day), one.event.place).filter { it.isNotEmpty() }.joinToString(" · ")
-            EventRow(shown, one, words, note) { onOpen(one) }
+            EventRow(shown, one, AnnotatedString(words.name(one.event)), AnnotatedString(note)) { onOpen(one) }
         }
     }
 }
 
 // A line, the square of its calendar, the name, and below it when and where
 @Composable
-private fun EventRow(shown: Shown, one: Occurrence, words: Words, note: String, onClick: () -> Unit) {
+private fun EventRow(shown: Shown, one: Occurrence, name: AnnotatedString, note: AnnotatedString, excerpt: AnnotatedString? = null, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     // The color alone tells nothing to some
     val calendar = shown.calendar(one.event)?.take(SHORT)
@@ -231,8 +238,9 @@ private fun EventRow(shown: Shown, one: Occurrence, words: Words, note: String, 
         Row(Modifier.fillMaxWidth().padding(horizontal = SidePadding, vertical = 14.dp), Arrangement.spacedBy(14.dp)) {
             Box(Modifier.padding(top = 7.dp).size(10.dp).background(shown.color(one.event)))
             Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
-                Text(words.name(one.event), color = colors.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                Text(name, color = colors.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
                 Text(note, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                if (excerpt != null) Text(excerpt, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                 if (calendar != null && isLarge()) Caps(calendar, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             }
             if (calendar != null && !isLarge()) Caps(calendar, Modifier.padding(top = 4.dp), MaterialTheme.typography.labelSmall, colors.onSurfaceVariant)
@@ -242,9 +250,23 @@ private fun EventRow(shown: Shown, one: Occurrence, words: Words, note: String, 
 
 private const val SHORT = 14
 
+// What was found is bright and heavier, the words around it are quiet. Without a find the text stays as it is.
+@Composable
+private fun marked(text: String, parts: List<String>): AnnotatedString {
+    val colors = MaterialTheme.colorScheme
+    val places = marks(text, parts)
+    if (places.isEmpty()) return AnnotatedString(text)
+    return buildAnnotatedString {
+        append(text)
+        addStyle(SpanStyle(color = colors.onSurfaceVariant), 0, text.length)
+        for (place in places) addStyle(SpanStyle(color = colors.onSurface, fontWeight = FontWeight.Medium), place.first, place.last + 1)
+    }
+}
+
 @Composable
 private fun Results(shown: Shown, typed: String, words: Words, onOpen: (Occurrence) -> Unit) {
     val found = remember(shown, typed, words.today) { search(shown.events, typed, words.today) }
+    val parts = remember(typed) { partsOf(typed) }
     if (found.isEmpty()) {
         if (typed.isNotBlank()) Empty(stringResource(R.string.nothing_found))
         return
@@ -252,8 +274,18 @@ private fun Results(shown: Shown, typed: String, words: Words, onOpen: (Occurren
     Box(Modifier.fillMaxSize().imePadding(), Alignment.TopCenter) {
         LazyColumn(Modifier.page(), contentPadding = WindowInsets.navigationBars.asPaddingValues()) {
             items(found, { it.event.id }) { one ->
-                val note = listOf(words.moment(one), one.event.place).filter { it.isNotEmpty() }.joinToString(" · ")
-                EventRow(shown, one, words, note) { onOpen(one) }
+                val event = one.event
+                // "No name" and the time were not searched, so nothing is marked there
+                val name = if (event.name.isEmpty()) AnnotatedString(words.name(event)) else marked(event.name, parts)
+                val place = marked(event.place, parts)
+                val note = buildAnnotatedString {
+                    append(words.moment(one))
+                    if (place.isNotEmpty()) {
+                        append(" · ")
+                        append(place)
+                    }
+                }
+                EventRow(shown, one, name, note, excerpt(event, parts)?.let { marked(it, parts) }) { onOpen(one) }
             }
         }
     }
