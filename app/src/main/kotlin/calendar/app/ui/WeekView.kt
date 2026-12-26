@@ -228,7 +228,7 @@ private fun EventBlock(shown: Shown, one: Occurrence, day: LocalDate, words: Wor
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label }
             .clipToBounds()
-            .padding(3.dp),
+            .padding(horizontal = 2.dp, vertical = 3.dp),
     ) {
         // Among the hours the name needs the whole width: events beside each other are narrow
         if (lines == 1) {
