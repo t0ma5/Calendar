@@ -5,8 +5,8 @@ English only, dark by default. No internet permission, no Google Play services, 
 
 A step is done when its tests are green. Nothing is built, locally or on GitHub, before the owner says so.
 
-**27 December 2026:** the code and the tests for all steps are written, but nothing has been compiled or run yet, and nothing was
-tried on a phone. There are no pictures in the README.
+**27 December 2026:** all steps are written. The tests are green on GitHub, and 0.1.3 is out as a test version. It was not tried on a phone yet:
+above all whether reminders come on time.
 
 ## Decided by the owner, 27 December 2026
 

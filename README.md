@@ -2,7 +2,22 @@
 
 Minimalist offline calendar for Android 11+ on phones with arm64. No internet permission, no Google Play services, no ads, no tracking.
 
-**State:** written, but never built or tried on a phone yet. Don't use it as your only calendar.
+**[Download](https://github.com/t0ma5/Calendar/releases)**, about 3 MB.
+
+**State:** a test version. It passes its tests, but was never tried on a phone. Don't use it as your only calendar yet.
+
+## How it looks
+
+The real app with made-up events.
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/pictures/month.png" width="200" alt="Month"><br><sub>Month</sub></td>
+    <td align="center"><img src="docs/pictures/week.png" width="200" alt="Week"><br><sub>Week</sub></td>
+    <td align="center"><img src="docs/pictures/event.png" width="200" alt="An event"><br><sub>An event</sub></td>
+    <td align="center"><img src="docs/pictures/light.png" width="200" alt="Light theme"><br><sub>Light theme</sub></td>
+  </tr>
+</table>
 
 ## What it does
 
