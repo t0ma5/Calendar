@@ -31,7 +31,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -55,7 +54,6 @@ private val ColorNames = listOf(
 @Composable
 fun CalendarsPage(hands: Hands, onClose: () -> Unit) {
     val store = hands.app.store
-    val context = LocalContext.current
     val calendars = store.calendars.orEmpty()
     // The number of the one in the box, 0 = a new one, null = no box
     var edited by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -71,7 +69,7 @@ fun CalendarsPage(hands: Hands, onClose: () -> Unit) {
                 throw e
             } catch (e: Exception) {
                 Log.w("Calendar", "Calendar not changed", e)
-                hands.messages.show(context.getString(failed))
+                hands.messages.show(hands.app.getString(failed))
             }
         }
     }
@@ -99,7 +97,7 @@ fun CalendarsPage(hands: Hands, onClose: () -> Unit) {
                 // Nothing is lost with it, so it can come back
                 change(R.string.not_deleted) {
                     store.deleteCalendar(id)
-                    hands.messages.show(context.getString(R.string.calendar_deleted), undo = { change(R.string.not_saved) { store.put(calendar) } })
+                    hands.messages.show(hands.app.getString(R.string.calendar_deleted), undo = { change(R.string.not_saved) { store.put(calendar) } })
                 }
             }
         }

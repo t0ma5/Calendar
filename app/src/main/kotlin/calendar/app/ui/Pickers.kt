@@ -62,6 +62,11 @@ import java.time.YearMonth
 import java.time.temporal.TemporalAdjusters
 
 const val WEEK = 7
+
+// Text so large that two things don't fit beside each other any more
+@Composable
+fun isLarge() = LocalDensity.current.fontScale > 1.3f
+
 private const val ROWS = 6
 
 fun weekStart(day: LocalDate, first: DayOfWeek): LocalDate = day.with(TemporalAdjusters.previousOrSame(first))
@@ -173,7 +178,7 @@ fun DayBox(title: String, day: LocalDate, first: DayOfWeek, words: Words, onClos
                 val name = month.month.name.lowercase().replaceFirstChar { it.uppercase() }
                 Text(
                     // "September" has no space there in large text
-                    if (LocalDensity.current.fontScale > 1.3f) name.take(3) else name,
+                    if (isLarge()) name.take(3) else name,
                     Modifier.weight(1f).semantics {
                         contentDescription = name
                         liveRegion = LiveRegionMode.Polite

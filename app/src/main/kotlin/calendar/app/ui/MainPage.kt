@@ -104,7 +104,7 @@ fun MainPage(
                         .padding(start = SidePadding, end = 12.dp),
                     Alignment.CenterStart,
                 ) {
-                    Caps(words.month(YearMonth.from(day)), Modifier.semantics { heading() }, MaterialTheme.typography.labelLarge)
+                    Caps(words.month(YearMonth.from(day), isShort = isLarge()), Modifier.semantics { heading() }, MaterialTheme.typography.labelLarge)
                 }
             }
             if (calendars != null) {
@@ -224,6 +224,8 @@ private fun DayList(shown: Shown, day: LocalDate, words: Words, onOpen: (Occurre
 @Composable
 private fun EventRow(shown: Shown, one: Occurrence, words: Words, note: String, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
+    // The color alone tells nothing to some
+    val calendar = shown.calendar(one.event)?.take(SHORT)
     Column(Modifier.clickable(onClick = onClick).fillMaxWidth()) {
         HorizontalDivider(Modifier.padding(horizontal = SidePadding), color = colors.outlineVariant)
         Row(Modifier.fillMaxWidth().padding(horizontal = SidePadding, vertical = 14.dp), Arrangement.spacedBy(14.dp)) {
@@ -231,9 +233,9 @@ private fun EventRow(shown: Shown, one: Occurrence, words: Words, note: String, 
             Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
                 Text(words.name(one.event), color = colors.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
                 Text(note, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                if (calendar != null && isLarge()) Caps(calendar, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             }
-            // The color alone tells nothing to some
-            shown.calendar(one.event)?.let { Caps(it.take(SHORT), Modifier.padding(top = 4.dp), MaterialTheme.typography.labelSmall, colors.onSurfaceVariant) }
+            if (calendar != null && !isLarge()) Caps(calendar, Modifier.padding(top = 4.dp), MaterialTheme.typography.labelSmall, colors.onSurfaceVariant)
         }
     }
 }

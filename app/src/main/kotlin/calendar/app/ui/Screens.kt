@@ -186,7 +186,7 @@ fun Screens(app: CalendarApp, file: Uri?, onFileTaken: () -> Unit, event: Page?,
         fun <T> ActivityResultLauncher<T>.open(what: T) = try {
             launch(what)
         } catch (_: ActivityNotFoundException) {
-            messages.show(context.getString(R.string.no_app))
+            messages.show(app.getString(R.string.no_app))
         }
         Hands(
             app, messages, context,

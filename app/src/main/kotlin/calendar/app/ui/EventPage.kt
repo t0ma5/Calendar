@@ -25,7 +25,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -92,7 +91,6 @@ private fun occurrence(page: Page, store: Store, today: LocalDate): Occurrence? 
 fun EventPage(hands: Hands, words: Words, page: Page, onClose: () -> Unit, onSaved: (LocalDate) -> Unit) {
     val app = hands.app
     val store = app.store
-    val context = LocalContext.current
     // As it was when the page was opened, and as it is typed now
     var before by rememberSaveable(stateSaver = BeforeSaver) { mutableStateOf<Event?>(null) }
     var typed by rememberSaveable(stateSaver = EventSaver) { mutableStateOf<Event?>(null) }
@@ -114,7 +112,7 @@ fun EventPage(hands: Hands, words: Words, page: Page, onClose: () -> Unit, onSav
         // Moved meanwhile on a page above this one: what was typed belongs to a day that isn't there any more
         val isMoved = isBack && start != null && start.repeat != Repeat.NEVER && start.start.toLocalDate() != opened
         if (start == null || isMoved) {
-            hands.messages.show(context.getString(if (isReady) R.string.event_gone else R.string.cant_read))
+            hands.messages.show(app.getString(if (isReady) R.string.event_gone else R.string.cant_read))
             onClose()
             return@LaunchedEffect
         }
@@ -148,7 +146,7 @@ fun EventPage(hands: Hands, words: Words, page: Page, onClose: () -> Unit, onSav
             } catch (e: Exception) {
                 // The page stays with everything that was typed
                 Log.w("Calendar", "Not saved", e)
-                hands.messages.show(context.getString(R.string.not_saved))
+                hands.messages.show(app.getString(R.string.not_saved))
             } finally {
                 isSaving = false
             }

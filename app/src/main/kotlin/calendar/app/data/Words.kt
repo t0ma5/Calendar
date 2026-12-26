@@ -17,6 +17,7 @@ private val ThisYear = form("EEEE, d MMMM")
 private val OtherYear = form("d MMMM uuuu")
 private val Short = form("d MMM uuuu")
 private val Month = form("MMMM uuuu")
+private val ShortMonth = form("MMM uuuu")
 
 data class Words(private val resources: Resources, val today: LocalDate) {
     fun time(time: LocalTime): String = time.format(Time)
@@ -35,7 +36,7 @@ data class Words(private val resources: Resources, val today: LocalDate) {
 
     fun shortDay(day: LocalDate): String = day.format(Short)
 
-    fun month(month: YearMonth): String = month.format(Month)
+    fun month(month: YearMonth, isShort: Boolean = false): String = month.format(if (isShort) ShortMonth else Month)
 
     // "21 Nov 2025 · 14:05"
     fun dayAndTime(time: LocalDateTime) = shortDay(time.toLocalDate()) + " · " + time(time)

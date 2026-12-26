@@ -213,7 +213,14 @@ private fun RowScope.DayColumn(
 private fun EventBlock(shown: Shown, one: Occurrence, day: LocalDate, words: Words, modifier: Modifier, lines: Int, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val label = listOfNotNull(words.name(one.event), words.hours(one, day), shown.calendar(one.event)).joinToString(", ")
-    Row(
+    val square = @Composable { Box(Modifier.size(6.dp).background(shown.color(one.event).takeIf { it != Color.Transparent } ?: scheme.outline)) }
+    val name = @Composable {
+        Text(
+            words.name(one.event), Modifier.clearAndSetSemantics {}, scheme.onSurface, softWrap = lines > 1, maxLines = lines, overflow = TextOverflow.Clip,
+            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp, lineHeight = 14.sp),
+        )
+    }
+    Box(
         modifier
             .padding(1.dp)
             .background(scheme.background)
@@ -221,13 +228,19 @@ private fun EventBlock(shown: Shown, one: Occurrence, day: LocalDate, words: Wor
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label }
             .clipToBounds()
-            .padding(horizontal = 3.dp, vertical = 3.dp),
-        Arrangement.spacedBy(3.dp),
+            .padding(3.dp),
     ) {
-        Box(Modifier.padding(top = 4.dp).size(6.dp).background(shown.color(one.event).takeIf { it != Color.Transparent } ?: scheme.outline))
-        Text(
-            words.name(one.event), Modifier.clearAndSetSemantics {}, scheme.onSurface, softWrap = lines > 1, maxLines = lines, overflow = TextOverflow.Clip,
-            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp, lineHeight = 14.sp),
-        )
+        // Among the hours the name needs the whole width: events beside each other are narrow
+        if (lines == 1) {
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                square()
+                name()
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                square()
+                name()
+            }
+        }
     }
 }

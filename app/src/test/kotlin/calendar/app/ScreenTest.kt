@@ -19,8 +19,10 @@ import calendar.app.data.EventCalendar
 import calendar.app.data.Reminder
 import calendar.app.data.Repeat
 import java.io.File
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
@@ -100,6 +102,43 @@ class ScreenTest {
         rule.onNodeWithText("Dentist").assertDoesNotExist()
         press("Close search")
         rule.onNodeWithText("Dentist").assertExists()
+    }
+
+    // The pictures in the README: a week as people have it
+    @Test
+    fun readme() {
+        ready()
+        val monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        rule.runOnUiThread {
+            app.settings.weekStart = 1
+            app.scope.launch {
+                val mine = app.store.calendars!!.first().id
+                val work = app.store.put(EventCalendar(0, "Work", 0xFFC85A54.toInt()))
+                val family = app.store.put(EventCalendar(0, "Family", 0xFF5C9460.toInt()))
+                suspend fun add(calendar: Long, name: String, day: LocalDate, from: Int, to: Int, repeat: Repeat = Repeat.NEVER, place: String = "") = app.store.put(
+                    Event(uid = name + day, calendar = calendar, name = name, place = place, start = day.atTime(from, 0), end = day.atTime(to, 0), repeat = repeat, reminder = Reminder.HOUR),
+                )
+                add(work, "Team", monday.minusWeeks(4), 9, 10, Repeat.WEEK)
+                add(work, "Plan", monday.plusDays(3), 13, 15)
+                add(family, "Swim", monday.minusWeeks(4).plusDays(1), 16, 17, Repeat.WEEK)
+                add(mine, "Choir", monday.minusWeeks(4).plusDays(2), 15, 17, Repeat.WEEK, "Music school")
+                add(mine, "Gym", monday.plusDays(4), 8, 9)
+                add(mine, "Coffee", today, 11, 12, place = "Library")
+                add(family, "Cinema", today, 15, 17)
+                app.store.put(Event(uid = "trip", calendar = family, name = "Trip", start = monday.plusWeeks(1).atStartOfDay(), end = monday.plusWeeks(1).plusDays(2).atStartOfDay(), allDay = true))
+            }
+        }
+        waitFor { app.store.events.size == 8 && isThere("Coffee") }
+        picture("readme-month")
+        pressText("Week")
+        picture("readme-week")
+        pressText("Month")
+        pressText("Coffee")
+        waitFor { isThere("Name") }
+        picture("readme-event")
+        press("Back")
+        rule.runOnUiThread { app.settings.light = true }
+        picture("readme-light")
     }
 
     // Material draws icons in black if the theme doesn't say otherwise
