@@ -6,6 +6,8 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.CalendarContract
+import android.provider.CalendarContract.Events
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -16,11 +18,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.IntentCompat
+import calendar.app.data.given
 import calendar.app.ui.AppTheme
 import calendar.app.ui.Kinds
 import calendar.app.ui.Page
 import calendar.app.ui.Screens
+import calendar.app.ui.Wanted
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeParseException
 
 class MainActivity : ComponentActivity() {
@@ -29,16 +35,19 @@ class MainActivity : ComponentActivity() {
     // An .ics that another app opened or shared
     private var file by mutableStateOf<Uri?>(null)
 
-    // The event of a notification that was pressed
-    private var event by mutableStateOf<Page?>(null)
+    // The page that a notification, the widget or another app asks for
+    private var wanted by mutableStateOf<Wanted?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setLook(app.settings.light)
         if (savedInstanceState == null) read(intent)
         setContent {
-            LaunchedEffect(app.settings.light) { setLook(app.settings.light) }
-            AppTheme(app.settings.light) { Screens(app, file, { file = null }, event, { event = null }) }
+            LaunchedEffect(app.settings.light) {
+                setLook(app.settings.light)
+                app.drawWidget()
+            }
+            AppTheme(app.settings.light) { Screens(app, file, { file = null }, wanted, { wanted = null }) }
         }
     }
 
@@ -53,11 +62,21 @@ class MainActivity : ComponentActivity() {
         val id = intent.getLongExtra(EVENT, 0)
         if (id != 0L) {
             try {
-                event = Page(Kinds.EVENT, id, LocalDate.parse(intent.getStringExtra(DAY).orEmpty()))
+                wanted = Wanted(Page(Kinds.SHOW, id, LocalDate.parse(intent.getStringExtra(DAY).orEmpty())))
             } catch (_: DateTimeParseException) {
                 // Not from this app
             }
             return
+        }
+        when (intent.action) {
+            NEW -> {
+                wanted = Wanted(Page(Kinds.EVENT, day = LocalDate.now()))
+                return
+            }
+            Intent.ACTION_INSERT, Intent.ACTION_EDIT -> {
+                take(intent)
+                return
+            }
         }
         val uri = when (intent.action) {
             Intent.ACTION_VIEW -> intent.data
@@ -66,6 +85,26 @@ class MainActivity : ComponentActivity() {
         }
         // Not a path: another app could point to files that only this app may read
         if (uri?.scheme == ContentResolver.SCHEME_CONTENT) file = uri
+    }
+
+    // "Add to calendar" in another app. Nothing in there can be trusted, so it only fills in the page.
+    private fun take(intent: Intent) {
+        fun text(name: String) = intent.extras?.getCharSequence(name)?.toString().orEmpty()
+        fun time(name: String) = intent.getLongExtra(name, Long.MIN_VALUE).takeIf { it != Long.MIN_VALUE }
+        val new = try {
+            given(
+                text(Events.TITLE), text(Events.EVENT_LOCATION), text(Events.DESCRIPTION),
+                time(CalendarContract.EXTRA_EVENT_BEGIN_TIME), time(CalendarContract.EXTRA_EVENT_END_TIME), intent.getBooleanExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, false),
+                text(Events.RRULE), LocalDateTime.now(), ZoneId.systemDefault(),
+            )
+        } catch (e: RuntimeException) {
+            Log.w("Calendar", "Can't read what the other app sent", e)
+            wanted = Wanted(Page(Kinds.EVENT, day = LocalDate.now()))
+            return
+        }
+        // Each one is a page of its own, also if the one before is still open
+        wanted = Wanted(Page(Kinds.EVENT, day = new.event.start.toLocalDate(), given = System.nanoTime()), new.event)
+        if (new.isOnce) app.files.news.trySend(resources.getQuantityString(R.plurals.restore_once, 1, 1))
     }
 
     // The bars of Android, and what is seen before the first picture
@@ -87,5 +126,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EVENT = "event"
         const val DAY = "day"
+
+        // The plus of the widget
+        const val NEW = "calendar.app.NEW"
     }
 }

@@ -52,16 +52,33 @@ class Reminders(private val context: Context, private val store: Store, private 
         // 0: the very first time. Later than now: the clock was set back.
         val last = settings.remindedUntil.let { if (it == 0L || it > now) now else it }
         val (due, next) = withContext(Dispatchers.Default) { dueRings(events, last, now, zone) to nextRing(events, now, zone) }
+        // Read only now: "In 10 minutes" may have been pressed meanwhile
+        val (again, waiting) = laterOf(settings.later).partition { it.isDue(now) }
+        val still = waiting.filter { it.ring(events, now, zone) != null }
         // First: whatever goes wrong with one of them, the next ones must still ring
-        setAlarm(next?.at)
-        for (ring in due) {
+        setAlarm((still.map { it.at } + listOfNotNull(next?.at)).minOrNull())
+        for (one in (due.map { it.occurrence } + again.mapNotNull { it.ring(events, now, zone) }).distinct()) {
             try {
-                show(ring.occurrence)
+                show(one)
             } catch (e: RuntimeException) {
                 Log.e("Calendar", "Reminder not shown", e)
             }
         }
+        settings.later = textOf(still)
         settings.remindedUntil = now
+    }
+
+    // The button in the notification
+    suspend fun remindAgain(event: Long, day: LocalDate) {
+        hide(event)
+        settings.later = textOf(laterOf(settings.later).filterNot { it.event == event } + Later(event, day, System.currentTimeMillis() + LATER))
+        check()
+    }
+
+    // The event was changed: what was put off belongs to how it was before
+    fun forget(event: Long) {
+        hide(event)
+        settings.later = textOf(laterOf(settings.later).filterNot { it.event == event })
     }
 
     private fun setAlarm(at: Long?) {
@@ -89,12 +106,7 @@ class Reminders(private val context: Context, private val store: Store, private 
     private fun show(one: Occurrence) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && context.checkSelfPermission(POST_NOTIFICATIONS) != PERMISSION_GRANTED) return
         val event = one.event
-        val open = Intent(context, MainActivity::class.java)
-            // Without it Android would think that those of two events are the same
-            .setData(Uri.fromParts("event", "${event.id}/${one.day}", null))
-            .putExtra(MainActivity.EVENT, event.id)
-            .putExtra(MainActivity.DAY, one.day.toString())
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val again = about(one, Intent(context, ReminderReceiver::class.java).setAction(ReminderReceiver.AGAIN))
         val words = Words(context.resources, LocalDate.now())
         val text = listOf(words.moment(one), event.place).filter { it.isNotEmpty() }.joinToString(" · ")
         val base = NotificationCompat.Builder(context, REMINDERS).setSmallIcon(R.drawable.ic_notification)
@@ -106,13 +118,27 @@ class Reminders(private val context: Context, private val store: Store, private 
             .setCategory(NotificationCompat.CATEGORY_EVENT)
             .setWhen(one.start.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
             .setAutoCancel(true)
-            .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            .setContentIntent(open(context, one))
+            .addAction(0, context.getString(R.string.remind_again), PendingIntent.getBroadcast(context, 0, again, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             // On the lock screen, if Android is set to hide what is in it
             .setPublicVersion(base.setContentTitle(context.getString(R.string.reminder)).build())
             .build()
         manager.notify("${event.id}", 0, notification)
     }
 
-    // The event was opened, changed or deleted
+    // The event was opened or deleted
     fun hide(event: Long) = manager.cancel("$event", 0)
 }
+
+private fun about(one: Occurrence, intent: Intent) = intent
+    // Without it Android would think that those of two events are the same
+    .setData(Uri.fromParts("event", "${one.event.id}/${one.day}", null))
+    .putExtra(MainActivity.EVENT, one.event.id)
+    .putExtra(MainActivity.DAY, one.day.toString())
+
+// Opens the page of an event, from a notification or the widget
+fun open(context: Context, one: Occurrence): PendingIntent = PendingIntent.getActivity(
+    context, 0,
+    about(one, Intent(context, MainActivity::class.java)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+)

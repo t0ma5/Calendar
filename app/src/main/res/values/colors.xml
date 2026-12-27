@@ -2,5 +2,7 @@
 <resources>
     <color name="background">#111111</color>
     <color name="background_light">#FAFAFA</color>
+    <color name="widget_text">#E6E6E6</color>
+    <color name="widget_quiet">#8C8C8C</color>
     <color name="icon_background">#000000</color>
 </resources>

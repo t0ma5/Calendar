@@ -10,6 +10,7 @@
     <string name="change">Change</string>
     <string name="choose">Choose</string>
     <string name="delete">Delete</string>
+    <string name="edit">Edit</string>
     <string name="again">Try again</string>
     <string name="no_app">No app on this phone can do that</string>
     <string name="cant_read">The events can\'t be read right now.</string>
@@ -51,6 +52,8 @@
 
     <!-- One event -->
     <string name="event">Event</string>
+    <string name="edit_event">Edit event</string>
+    <string name="moment">When</string>
     <string name="no_name">No name</string>
     <string name="name">Name</string>
     <string name="starts">Starts</string>
@@ -73,6 +76,8 @@
     <string name="repeat_never">Never</string>
     <string name="repeat_day">Every day</string>
     <string name="repeat_week">Every week</string>
+    <string name="repeat_weeks">Every %1$d weeks</string>
+    <string name="repeat_days">On these days</string>
     <string name="repeat_month">Every month</string>
     <string name="repeat_year">Every year</string>
     <string name="repeat_until">Last day</string>
@@ -97,10 +102,15 @@
     <string name="reminder_day">1 day before</string>
     <string name="reminder_that_day">On the day at %1$s</string>
     <string name="reminder_day_before">The day before at %1$s</string>
+    <string name="remind_again">In 10 minutes</string>
     <string name="reminders_off">This phone doesn\'t show the reminders of this app.</string>
 
     <string name="deleted">Event deleted</string>
     <string name="not_deleted">This could not be deleted and is still there</string>
+
+    <!-- Widget -->
+    <string name="widget_note">What comes next</string>
+    <string name="widget_empty">Nothing planned</string>
 
     <!-- Calendars -->
     <string name="calendars">Calendars</string>

@@ -1,6 +1,7 @@
 package calendar.app
 
 import calendar.app.data.Event
+import calendar.app.data.Later
 import calendar.app.data.Occurrence
 import calendar.app.data.Reminder
 import calendar.app.data.Repeat
@@ -9,12 +10,25 @@ import calendar.app.data.changeAll
 import calendar.app.data.daysOf
 import calendar.app.data.dueRings
 import calendar.app.data.excerpt
+import calendar.app.data.given
+import calendar.app.data.isDue
+import calendar.app.data.laterOf
 import calendar.app.data.marks
+import calendar.app.data.nextChange
 import calendar.app.data.nextRing
 import calendar.app.data.partsOf
 import calendar.app.data.place
+import calendar.app.data.ring
 import calendar.app.data.search
+import calendar.app.data.textOf
 import calendar.app.data.tooOld
+import calendar.app.data.upcoming
+import java.time.DayOfWeek
+import java.time.DayOfWeek.FRIDAY
+import java.time.DayOfWeek.MONDAY
+import java.time.DayOfWeek.SUNDAY
+import java.time.DayOfWeek.THURSDAY
+import java.time.DayOfWeek.TUESDAY
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -213,6 +227,163 @@ class EventsTest {
         assertEquals(day("2027-05-05"), search(list, "birth", today).single().day)
         assertEquals(listOf(1L), search(list, " tamp  DENT ", today).map { it.event.id })
         assertTrue(search(list, "  ", today).isEmpty())
+    }
+
+    // 4 January 2027 is a Monday
+    private fun weekly(start: String, every: Int, vararg days: DayOfWeek) =
+        event("${start}T10:00", "${start}T11:00", Repeat.WEEK).copy(every = every, weekdays = days.toSet()).tidy()
+
+    @Test
+    fun severalDaysOfTheWeek() {
+        val both = weekly("2027-01-07", 1, MONDAY, THURSDAY)
+        assertEquals(listOf("2027-01-07", "2027-01-11", "2027-01-14", "2027-01-18"), days(both, "2027-01-01", 4))
+        assertEquals(listOf("2027-03-04", "2027-03-08"), days(both, "2027-03-02", 2))
+        val second = weekly("2027-01-07", 2, MONDAY, THURSDAY)
+        // The Monday before the first Thursday is not one of them
+        assertEquals(listOf("2027-01-07", "2027-01-18", "2027-01-21", "2027-02-01"), days(second, "2026-01-01", 4))
+        assertEquals(listOf("2027-02-01"), days(second, "2027-01-22", 1))
+        assertEquals(listOf("2027-01-04", "2027-01-18", "2027-02-01"), days(weekly("2027-01-04", 2), "2027-01-01", 3))
+        // Every day that is asked for one by one gives the same as all at once
+        for (event in listOf(both, second, weekly("2027-01-10", 3, SUNDAY, MONDAY, FRIDAY))) {
+            val all = event.occurrencesFrom(day("2027-01-01")).takeWhile { it.day <= day("2027-06-30") }.map { it.day }.toSet()
+            var at = day("2026-12-01")
+            while (at <= day("2027-06-30")) {
+                assertEquals("$at", at in all, event.occurrenceOn(at) != null)
+                assertEquals("$at", at in all, event.numberOf(at) != null)
+                at = at.plusDays(1)
+            }
+        }
+        assertEquals(day("2027-01-21"), second.copy(until = day("2027-01-31")).nearest(day("2028-01-01"))!!.day)
+    }
+
+    @Test
+    fun daysAreTidy() {
+        // One day needs no list, and only weeks have one
+        assertEquals(emptySet<DayOfWeek>(), weekly("2027-01-04", 1, MONDAY).weekdays)
+        assertEquals(setOf(MONDAY, FRIDAY), weekly("2027-01-04", 1, FRIDAY).weekdays)
+        val daily = weekly("2027-01-04", 2, FRIDAY).copy(repeat = Repeat.DAY).tidy()
+        assertEquals(1 to emptySet<DayOfWeek>(), daily.every to daily.weekdays)
+        // From Monday to Thursday it is long enough, from Thursday to Friday not
+        val long = event("2027-01-04T10:00", "2027-01-06T10:00", Repeat.WEEK)
+        assertTrue(long.copy(weekdays = setOf(MONDAY, THURSDAY)).canRepeat)
+        assertFalse(long.copy(weekdays = setOf(MONDAY, THURSDAY, FRIDAY)).canRepeat)
+    }
+
+    @Test
+    fun choosingDays() {
+        val new = weekly("2027-01-07", 1).copy(id = 0)
+        // Not back in time for a new one, in the same week for one that is there
+        assertEquals(day("2027-01-11"), new.onDays(setOf(MONDAY)).start.toLocalDate())
+        assertEquals(day("2027-01-04"), new.copy(id = 1).onDays(setOf(MONDAY)).start.toLocalDate())
+        assertEquals(setOf(MONDAY, THURSDAY), new.onDays(setOf(MONDAY, THURSDAY)).weekdays)
+        assertEquals(new, new.onDays(emptySet()))
+        val both = weekly("2027-01-04", 1, MONDAY, THURSDAY)
+        assertEquals(setOf(TUESDAY, THURSDAY), both.startingAt(time("2027-01-05T10:00")).weekdays)
+        assertEquals(both.weekdays, both.startingAt(time("2027-01-07T10:00")).weekdays)
+    }
+
+    @Test
+    fun changingAllDaysOfTheWeek() {
+        val both = weekly("2027-01-04", 1, MONDAY, THURSDAY).copy(skipped = setOf(day("2027-01-07"), day("2027-01-11")))
+        fun change(shown: String, edited: (Event) -> Event): Event {
+            val one = both.occurrenceOn(day(shown))!!
+            val new = changeAll(both, one, edited(both.copy(start = one.start, end = one.end)))
+            // The day that was edited is always one of the new ones
+            assertTrue(new.occurrenceOn(edited(both.copy(start = one.start, end = one.end)).start.toLocalDate()) != null)
+            return new
+        }
+        assertEquals(both.copy(name = "New"), change("2027-01-21") { it.copy(name = "New") })
+        // Thursday to Friday: the Mondays stay
+        val friday = change("2027-01-21") { it.startingAt(time("2027-01-22T10:00")) }
+        assertEquals(listOf("2027-01-04", "2027-01-15", "2027-01-18"), days(friday, "2027-01-01", 3))
+        assertEquals(setOf(day("2027-01-08"), day("2027-01-11")), friday.skipped)
+        // Without the Mondays
+        val thursdays = change("2027-01-18") { it.onDays(setOf(THURSDAY)) }
+        assertEquals(listOf("2027-01-14", "2027-01-21"), days(thursdays, "2027-01-01", 2))
+        assertEquals(setOf(day("2027-01-07")), thursdays.skipped)
+        // And without the Thursdays, from a Thursday
+        assertEquals(day("2027-01-04"), change("2027-01-14") { it.onDays(setOf(MONDAY)) }.start.toLocalDate())
+        // Every two weeks, seen on one of the weeks that would be left out
+        val second = change("2027-01-14") { it.copy(every = 2) }
+        assertEquals(listOf("2027-01-14", "2027-01-25"), days(second, "2027-01-01", 2))
+        // A week later
+        assertEquals(day("2027-01-11"), change("2027-01-21") { it.startingAt(time("2027-01-28T10:00")) }.start.toLocalDate())
+    }
+
+    // It is as it was on the day that was edited, not on the day it began long ago
+    @Test
+    fun repeatingInAnotherWay() {
+        val daily = event("2027-01-04T10:00", "2027-01-04T11:00", Repeat.DAY)
+        fun change(shown: String, repeat: Repeat): Event {
+            val one = daily.occurrenceOn(day(shown))!!
+            return changeAll(daily, one, daily.copy(start = one.start, end = one.end, repeat = repeat))
+        }
+        assertEquals(day("2027-01-06"), change("2027-01-13", Repeat.WEEK).start.toLocalDate())
+        assertEquals(day("2027-01-13"), change("2027-02-13", Repeat.MONTH).start.toLocalDate())
+        assertEquals(day("2027-01-31"), change("2027-03-31", Repeat.MONTH).start.toLocalDate())
+        assertEquals(day("2027-02-03"), change("2028-02-03", Repeat.YEAR).start.toLocalDate())
+        assertEquals(day("2028-02-29"), change("2028-02-29", Repeat.YEAR).start.toLocalDate())
+    }
+
+    @Test
+    fun againInTenMinutes() {
+        val lesson = event("2027-01-04T10:00", "2027-01-04T11:00", Repeat.DAY)
+        val later = Later(1, day("2027-01-05"), millis("2027-01-05T09:10"))
+        assertEquals(listOf(later, later.copy(event = 2)), laterOf(textOf(listOf(later, later.copy(event = 2)))))
+        assertTrue(laterOf("").isEmpty())
+        assertTrue(laterOf("nonsense;1 2 3").isEmpty())
+        assertFalse(later.isDue(millis("2027-01-05T09:00")))
+        assertTrue(later.isDue(millis("2027-01-05T09:10")))
+        // The clock was set back by a day
+        assertTrue(later.isDue(millis("2027-01-04T09:00")))
+        assertEquals(day("2027-01-05"), later.ring(listOf(lesson), millis("2027-01-05T09:10"), Helsinki)!!.day)
+        assertNull(later.ring(listOf(lesson.copy(skipped = setOf(day("2027-01-05")))), millis("2027-01-05T09:10"), Helsinki))
+        assertNull(later.ring(emptyList(), millis("2027-01-05T09:10"), Helsinki))
+        // The phone was off until the evening
+        assertNull(later.ring(listOf(lesson), millis("2027-01-05T20:00"), Helsinki))
+    }
+
+    @Test
+    fun whatComesNext() {
+        val list = listOf(
+            event("2027-01-04T10:00", "2027-01-04T11:00", Repeat.DAY, id = 1),
+            event("2027-01-04T09:00", "2027-01-04T09:30", id = 2),
+            event("2027-01-03T00:00", "2027-01-05T00:00", allDay = true, id = 3),
+            event("2027-01-05T08:00", "2027-01-05T09:00", id = 4),
+            event("2026-01-05T08:00", "2026-01-05T09:00", id = 5),
+        )
+        val now = time("2027-01-04T09:30")
+        val next = upcoming(list, now, 4)
+        assertEquals(listOf(3L to "2027-01-03", 1L to "2027-01-04", 4L to "2027-01-05", 1L to "2027-01-05"), next.map { it.event.id to it.day.toString() })
+        assertEquals(time("2027-01-04T11:00"), nextChange(next, now))
+        assertEquals(time("2027-01-05T00:00"), nextChange(next, time("2027-01-04T12:00")))
+        assertEquals(time("2027-01-05T00:00"), nextChange(emptyList(), now))
+    }
+
+    // "Add to calendar" in another app
+    @Test
+    fun fromAnotherApp() {
+        val now = time("2027-01-04T09:30")
+        fun take(begin: Long?, end: Long? = null, allDay: Boolean = false, rule: String = "") = given(" Concert\nof the year ", "", "", begin, end, allDay, rule, now, Helsinki)
+        val concert = take(millis("2027-02-01T19:00"), millis("2027-02-01T21:30")).event
+        assertEquals("Concert of the year", concert.name)
+        assertEquals(time("2027-02-01T19:00") to time("2027-02-01T21:30"), concert.start to concert.end)
+        // Nothing said, or nonsense
+        assertEquals(time("2027-01-04T10:00") to time("2027-01-04T11:00"), take(null).event.let { it.start to it.end })
+        assertEquals(time("2027-01-04T10:00"), take(Long.MAX_VALUE, Long.MIN_VALUE + 1).event.start)
+        assertEquals(time("2027-02-01T20:00"), take(millis("2027-02-01T19:00"), millis("2027-02-01T18:00")).event.end)
+        // Whole days, as midnight in UTC or on this phone. The end is the first moment after them.
+        val utc = { text: String -> time(text).toInstant(java.time.ZoneOffset.UTC).toEpochMilli() }
+        assertEquals(time("2027-02-01T00:00") to time("2027-02-02T00:00"), take(utc("2027-02-01T00:00"), utc("2027-02-03T00:00"), true).event.let { it.start to it.end })
+        assertEquals(time("2027-02-01T00:00") to time("2027-02-01T00:00"), take(millis("2027-02-01T00:00"), millis("2027-02-02T00:00"), true).event.let { it.start to it.end })
+        val monday = millis("2027-02-01T19:00")
+        val weekly = take(monday, rule = "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH")
+        assertEquals(Triple(Repeat.WEEK, 2, setOf(MONDAY, THURSDAY)), Triple(weekly.event.repeat, weekly.event.every, weekly.event.weekdays))
+        assertFalse(weekly.isOnce)
+        val unknown = take(monday, rule = "FREQ=MONTHLY;BYDAY=1MO")
+        assertTrue(unknown.isOnce)
+        assertEquals(Repeat.NEVER, unknown.event.repeat)
+        assertTrue(take(monday, rule = "FREQ=DAILY;COUNT=many").isOnce)
     }
 
     @Test

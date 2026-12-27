@@ -22,7 +22,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-private class Database(private val context: Context) : SQLiteOpenHelper(context, "calendar.db", null, 1) {
+private class Database(private val context: Context, name: String) : SQLiteOpenHelper(context, name, null, 2) {
     override fun onConfigure(db: SQLiteDatabase) = db.setForeignKeyConstraintsEnabled(true)
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -31,7 +31,8 @@ private class Database(private val context: Context) : SQLiteOpenHelper(context,
         db.execSQL(
             "CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL UNIQUE, " +
                 "calendar INTEGER NOT NULL REFERENCES calendars(id) ON DELETE CASCADE, name TEXT NOT NULL, place TEXT NOT NULL, note TEXT NOT NULL, " +
-                "start TEXT NOT NULL, finish TEXT NOT NULL, all_day INTEGER NOT NULL, repeat TEXT NOT NULL, until TEXT, reminder TEXT NOT NULL, saved INTEGER NOT NULL)",
+                "start TEXT NOT NULL, finish TEXT NOT NULL, all_day INTEGER NOT NULL, repeat TEXT NOT NULL, until TEXT, reminder TEXT NOT NULL, saved INTEGER NOT NULL, " +
+                "every INTEGER NOT NULL DEFAULT 1, weekdays TEXT NOT NULL DEFAULT '')",
         )
         db.execSQL("CREATE INDEX events_calendar ON events(calendar)")
         db.execSQL("CREATE TABLE skipped (event INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE, day TEXT NOT NULL, PRIMARY KEY (event, day)) WITHOUT ROWID")
@@ -39,7 +40,11 @@ private class Database(private val context: Context) : SQLiteOpenHelper(context,
     }
 
     override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
-        error("There is only one version")
+        // Up to 0.1.6 there was only "every week"
+        if (old < 2) {
+            db.execSQL("ALTER TABLE events ADD COLUMN every INTEGER NOT NULL DEFAULT 1")
+            db.execSQL("ALTER TABLE events ADD COLUMN weekdays TEXT NOT NULL DEFAULT ''")
+        }
     }
 }
 
@@ -67,13 +72,15 @@ private fun Event.values() = ContentValues().apply {
     put("until", until?.toString())
     put("reminder", reminder.name)
     put("saved", saved)
+    put("every", every)
+    put("weekdays", textOf(weekdays))
 }
 
 // An event from a file. calendar: the name of its calendar, null = the file doesn't say.
 class FromFile(val event: Event, val calendar: String?, val color: Int?)
 
-class Store(context: Context) {
-    private val database = Database(context)
+class Store(context: Context, name: String = "calendar.db") {
+    private val database = Database(context, name)
     private val one = Mutex()
 
     // null: not read yet
@@ -124,16 +131,15 @@ class Store(context: Context) {
         write(db, event.copy(calendar = home).tidy())
     }
 
-    // One day of a repeating event becomes an event of its own
-    suspend fun split(whole: Event, day: LocalDate, new: Event) {
-        change { db ->
-            val home = if (has(db, new.calendar)) new.calendar else first(db)
-            // Tells where it comes from, see "add". Taken if this day was split off before and came back.
-            val uid = partUid(whole.uid, day).takeIf { number(db, "SELECT count(*) FROM events WHERE uid = ?", it) == 0L }.orEmpty()
-            write(db, new.copy(id = 0, uid = uid, calendar = home, repeat = Repeat.NEVER).tidy())
-            val old = whole.copy(skipped = whole.skipped + day)
-            if (old.hasAny) write(db, old) else db.delete("events", "id = ?", arrayOf("${old.id}"))
-        }
+    // One day of a repeating event becomes an event of its own. Returns its id.
+    suspend fun split(whole: Event, day: LocalDate, new: Event): Long = change { db ->
+        val home = if (has(db, new.calendar)) new.calendar else first(db)
+        // Tells where it comes from, see "add". Taken if this day was split off before and came back.
+        val uid = partUid(whole.uid, day).takeIf { number(db, "SELECT count(*) FROM events WHERE uid = ?", it) == 0L }.orEmpty()
+        val id = write(db, new.copy(id = 0, uid = uid, calendar = home, repeat = Repeat.NEVER).tidy())
+        val old = whole.copy(skipped = whole.skipped + day)
+        if (old.hasAny) write(db, old) else db.delete("events", "id = ?", arrayOf("${old.id}"))
+        id
     }
 
     // Leaves one day out. If it was the last one, the event is gone.
@@ -234,7 +240,7 @@ class Store(context: Context) {
     private fun readEvents(db: SQLiteDatabase): List<Event> {
         val skipped = HashMap<Long, MutableSet<LocalDate>>()
         db.rawQuery("SELECT event, day FROM skipped", null).use { while (it.moveToNext()) skipped.getOrPut(it.getLong(0)) { HashSet() } += LocalDate.parse(it.getString(1)) }
-        return db.rawQuery("SELECT id, uid, calendar, name, place, note, start, finish, all_day, repeat, until, reminder, saved FROM events ORDER BY id", null).use { row ->
+        return db.rawQuery("SELECT id, uid, calendar, name, place, note, start, finish, all_day, repeat, until, reminder, saved, every, weekdays FROM events ORDER BY id", null).use { row ->
             buildList { while (row.moveToNext()) add(event(row, skipped)) }
         }
     }
@@ -253,6 +259,8 @@ class Store(context: Context) {
         until = row.getString(10)?.let(LocalDate::parse),
         reminder = Reminder.valueOf(row.getString(11)),
         saved = row.getLong(12),
+        every = row.getInt(13),
+        weekdays = weekdaysOf(row.getString(14)),
         skipped = skipped[row.getLong(0)].orEmpty(),
     )
 }

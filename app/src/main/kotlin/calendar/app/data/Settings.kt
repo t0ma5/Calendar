@@ -36,6 +36,9 @@ class Settings(context: Context) {
     // Up to this moment all reminders have rung, in milliseconds
     var remindedUntil by Saved(store, "remindedUntil", 0L)
 
+    // Reminders that come again in some minutes, see "Later"
+    var later by Saved(store, "later", "")
+
     // The folder for the automatic backup, empty = off
     var backupFolder by Saved(store, "backupFolder", "")
     var backupTime by Saved(store, "backupTime", 0L)

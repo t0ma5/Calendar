@@ -1,6 +1,7 @@
 // What an event is, on which days it comes, and when it reminds. Nothing here needs Android.
 package calendar.app.data
 
+import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -49,6 +50,7 @@ const val MOST_NOTE = 100_000
 // Times are what the clock says, without a time zone.
 // start, end: an event of whole days has them at 0:00 of the first and of the last day.
 // until: the last day on which it may begin again. skipped: the days on which it would begin, but doesn't.
+// every, weekdays: only for weeks. "Every 2 weeks on Monday and Thursday" is 2 and both days. No weekdays: that of the start.
 // saved: when it was typed or restored, in milliseconds. It never reminds of what was over by then.
 data class Event(
     val id: Long = 0,
@@ -65,18 +67,49 @@ data class Event(
     val skipped: Set<LocalDate> = emptySet(),
     val reminder: Reminder = Reminder.NEVER,
     val saved: Long = 0,
+    val every: Int = 1,
+    val weekdays: Set<DayOfWeek> = emptySet(),
 ) {
-    // Always counted from the first one: the 31st of January, the 28th of February, the 31st of March
-    fun startOf(number: Long): LocalDateTime = if (repeat.unit == null) start else start.plus(number, repeat.unit)
+    // The days of the week on which it comes, from Monday on. Empty if it doesn't repeat by weeks.
+    val days: List<DayOfWeek> = if (repeat == Repeat.WEEK) (weekdays + start.dayOfWeek).sorted() else emptyList()
 
-    // It must be over before it comes again
+    // Always counted from the first one: the 31st of January, the 28th of February, the 31st of March
+    fun startOf(number: Long): LocalDateTime {
+        val unit = repeat.unit ?: return start
+        if (repeat != Repeat.WEEK) return start.plus(number, unit)
+        val at = days.indexOf(start.dayOfWeek) + number
+        val day = days[Math.floorMod(at, days.size.toLong()).toInt()]
+        return start.plusDays(Math.floorDiv(at, days.size.toLong()) * every * WEEK_DAYS + day.value - start.dayOfWeek.value)
+    }
+
+    // The last one that begins on this day or before. For months it can be one too few, as a short month can count as not
+    // yet full. Less than 0: before the first one.
+    private fun numberUntil(day: LocalDate): Long {
+        val unit = repeat.unit ?: return 0
+        val first = start.toLocalDate()
+        if (repeat != Repeat.WEEK) return unit.between(first, day)
+        val weeks = weeksBetween(first, day)
+        val inWeek = if (Math.floorMod(weeks, every.toLong()) == 0L) days.count { it <= day.dayOfWeek } else days.size
+        return Math.floorDiv(weeks, every.toLong()) * days.size + inWeek - 1 - days.indexOf(start.dayOfWeek)
+    }
+
+    // It must be over before it comes again. From Monday to Thursday is longer than from Thursday to Friday.
     val canRepeat: Boolean
-        get() = repeat == Repeat.NEVER || if (allDay) end < startOf(1) else end <= startOf(1)
+        get() {
+            if (repeat == Repeat.NEVER) return true
+            val length = Duration.between(start, end)
+            return (0L until maxOf(1, days.size)).all {
+                val over = startOf(it).plus(length)
+                if (allDay) over < startOf(it + 1) else over <= startOf(it + 1)
+            }
+        }
 
     // Without what has no meaning for this kind of event
     fun tidy(): Event {
         val day = if (allDay) copy(start = start.toLocalDate().atStartOfDay(), end = end.toLocalDate().atStartOfDay()) else this
         return day.copy(
+            every = if (repeat == Repeat.WEEK) maxOf(1, every) else 1,
+            weekdays = if (days.size > 1) days.toSet() else emptySet(),
             reminder = reminder.fitting(allDay),
             until = until.takeIf { repeat != Repeat.NEVER },
             skipped = if (repeat == Repeat.NEVER) emptySet() else skipped,
@@ -93,12 +126,31 @@ data class Event(
         return copy(allDay = false, start = start.toLocalDate().atTime(MorningTime), end = end.toLocalDate().atTime(MorningTime.plusHours(1)))
     }
 
+    // It begins at another time and stays as long as it is. On another day of the week that day takes the place of the old one.
+    fun startingAt(new: LocalDateTime): Event = copy(
+        start = new, end = new.plus(Duration.between(start, end)),
+        weekdays = if (weekdays.isEmpty() || new.dayOfWeek in weekdays) weekdays else weekdays - start.dayOfWeek + new.dayOfWeek,
+    )
+
+    // It comes on these days of the week. If the day it begins on is not among them, it begins on another one: a new event
+    // later, one that is there already in the same week, so the others don't move.
+    fun onDays(chosen: Set<DayOfWeek>): Event {
+        if (chosen.isEmpty()) return this
+        val now = start.toLocalDate()
+        val day = when {
+            now.dayOfWeek in chosen -> now
+            id == 0L -> (1L..WEEK_DAYS).map { now.plusDays(it) }.first { it.dayOfWeek in chosen }
+            else -> (0L until WEEK_DAYS).map { monday(now).plusDays(it) }.filter { it.dayOfWeek in chosen }.let { days -> days.firstOrNull { it > now } ?: days.last() }
+        }
+        val new = day.atTime(start.toLocalTime())
+        return copy(start = new, end = new.plus(Duration.between(start, end)), weekdays = if (chosen.size > 1) chosen else emptySet())
+    }
+
     // In order, beginning with the first one that isn't over before this day. Without "until" it never ends.
     fun occurrencesFrom(day: LocalDate): Sequence<Occurrence> = sequence {
         val first = start.toLocalDate()
         val length = ChronoUnit.DAYS.between(first, Occurrence(this@Event, start).lastDay)
-        // One less, as a short month can count as not yet full
-        var number = if (repeat.unit == null) 0L else (repeat.unit.between(first, day.minusDays(length)) - 1).coerceAtLeast(0)
+        var number = (numberUntil(day.minusDays(length)) - 1).coerceAtLeast(0)
         while (true) {
             val one = Occurrence(this@Event, startOf(number))
             if (until != null && one.day > until) break
@@ -113,8 +165,7 @@ data class Event(
 
     // Which one begins on this day, also if it is skipped
     fun numberOf(day: LocalDate): Long? {
-        if (repeat.unit == null) return if (start.toLocalDate() == day) 0 else null
-        val near = repeat.unit.between(start.toLocalDate(), day)
+        val near = numberUntil(day)
         return (near - 1..near + 1).firstOrNull { it >= 0 && startOf(it).toLocalDate() == day }
     }
 
@@ -124,8 +175,8 @@ data class Event(
     // For the search: the next one, or if all are over the last one
     fun nearest(today: LocalDate): Occurrence? {
         occurrencesFrom(today).firstOrNull()?.let { return it }
-        if (repeat.unit == null) return Occurrence(this, start)
-        var number = repeat.unit.between(start.toLocalDate(), until ?: today) + 1
+        if (repeat == Repeat.NEVER) return Occurrence(this, start)
+        var number = numberUntil(until ?: today) + 1
         while (number >= 0) {
             val one = Occurrence(this, startOf(number))
             if (one.day !in skipped && (until == null || one.day <= until)) return one
@@ -134,6 +185,22 @@ data class Event(
         return null
     }
 }
+
+private const val WEEK_DAYS = 7L
+
+private fun monday(day: LocalDate): LocalDate = day.minusDays(day.dayOfWeek.value - 1L)
+
+// Weeks begin on Monday here, whatever the calendar shows: with "every 2 weeks" it matters to which one a Sunday belongs
+private fun weeksBetween(from: LocalDate, to: LocalDate): Long = ChronoUnit.WEEKS.between(monday(from), monday(to))
+
+// "14" is Monday and Thursday: so they are kept in the database, and while Android has stopped the app
+fun textOf(days: Set<DayOfWeek>): String = days.sorted().joinToString("") { it.value.toString() }
+fun weekdaysOf(text: String): Set<DayOfWeek> = text.filter { it in '1'..'7' }.map { DayOfWeek.of(it.digitToInt()) }.toSet()
+
+// Where a new event begins if nobody said more than the day: at the next full hour
+fun nextHour(day: LocalDate, now: LocalDateTime): LocalDateTime = day.atTime(minOf(now.hour + 1, LAST_HOUR), 0)
+
+private const val LAST_HOUR = 23
 
 // An event on one of its days
 data class Occurrence(val event: Event, val start: LocalDateTime) {
@@ -183,25 +250,45 @@ fun daysOf(events: List<Event>, from: LocalDate, to: LocalDate): Map<LocalDate, 
 }
 
 // The same event with what was changed on one of its days, for all its days.
-// shown: the day that was edited, as it was. edited: how it is now.
+// shown: the day that was edited, as it was. edited: how it is now. That day is always one of the new ones.
 fun changeAll(event: Event, shown: Occurrence, edited: Event): Event {
     if (event.repeat == Repeat.NEVER || edited.repeat == Repeat.NEVER) return edited.tidy()
-    val moved = when {
-        edited.start.toLocalDate() == shown.day -> event.start.toLocalDate()
+    val first = event.start.toLocalDate()
+    val now = edited.start.toLocalDate()
+    val shift = ChronoUnit.DAYS.between(shown.day, now)
+    val isSame = edited.repeat == event.repeat
+
+    // Where a day of an event goes that repeats by weeks. From Monday to Tuesday only the Mondays move, a week later all do.
+    fun moved(day: LocalDate) =
+        if (shift % WEEK_DAYS == 0L || (day.dayOfWeek == shown.day.dayOfWeek && day.dayOfWeek !in edited.days)) day.plusDays(shift) else day
+
+    val begin = when {
+        edited.repeat == Repeat.WEEK -> {
+            val least = if (isSame) moved(first) else first.plusDays(shift)
+            generateSequence(minOf(least, now)) { it.plusDays(1) }.first { it.dayOfWeek in edited.days && weeksBetween(now, it) % edited.every == 0L }
+        }
+        // It repeats in another way now: from the first such day on
+        !isSame && edited.repeat == Repeat.MONTH -> generateSequence(YearMonth.from(minOf(first, now))) { it.plusMonths(1) }
+            .filter { it.isValidDay(now.dayOfMonth) }.map { it.atDay(now.dayOfMonth) }.first { it >= minOf(first, now) }
+        !isSame && edited.repeat == Repeat.YEAR -> generateSequence(YearMonth.of(minOf(first, now).year, now.month)) { it.plusYears(1) }
+            .filter { it.isValidDay(now.dayOfMonth) }.map { it.atDay(now.dayOfMonth) }.first { it >= minOf(first, now) }
+        shift == 0L -> first
         // From the 28th of February to the 27th: all others are on the 27th too, not a day earlier than before
-        edited.repeat == event.repeat && event.repeat == Repeat.MONTH -> onDay(
-            YearMonth.from(event.start).plusMonths(ChronoUnit.MONTHS.between(YearMonth.from(shown.day), YearMonth.from(edited.start))),
-            edited.start.dayOfMonth,
-        )
-        edited.repeat == event.repeat && event.repeat == Repeat.YEAR ->
-            onDay(YearMonth.of(event.start.year + edited.start.year - shown.day.year, edited.start.month), edited.start.dayOfMonth)
-        else -> event.start.toLocalDate().plusDays(ChronoUnit.DAYS.between(shown.day, edited.start.toLocalDate()))
+        edited.repeat == Repeat.MONTH -> onDay(YearMonth.from(first).plusMonths(ChronoUnit.MONTHS.between(YearMonth.from(shown.day), YearMonth.from(now))), now.dayOfMonth)
+        edited.repeat == Repeat.YEAR -> onDay(YearMonth.of(first.year + now.year - shown.day.year, now.month), now.dayOfMonth)
+        else -> first.plusDays(shift)
     }
-    val start = moved.atTime(edited.start.toLocalTime())
+    val start = begin.atTime(edited.start.toLocalTime())
     val new = edited.copy(start = start, end = start.plus(Duration.between(edited.start, edited.end)))
     // The days that were left out move along. But not the short months that a file left out: on another day they are there.
-    val short = if (new.start.dayOfMonth == event.start.dayOfMonth) emptySet() else event.leftOutMonths()
-    val skipped = if (edited.repeat != event.repeat) emptySet() else (event.skipped - short).mapNotNull { event.numberOf(it) }.map { new.startOf(it).toLocalDate() }.toSet()
+    val skipped = when {
+        !isSame -> emptySet()
+        edited.repeat == Repeat.WEEK -> event.skipped.map(::moved).filter { new.numberOf(it) != null }.toSet()
+        else -> {
+            val short = if (new.start.dayOfMonth == event.start.dayOfMonth) emptySet() else event.leftOutMonths()
+            (event.skipped - short).mapNotNull { event.numberOf(it) }.map { new.startOf(it).toLocalDate() }.toSet()
+        }
+    }
     return new.copy(skipped = skipped).tidy()
 }
 
@@ -242,6 +329,43 @@ fun dueRings(events: List<Event>, last: Long, now: Long, zone: ZoneId): List<Rin
     event.ringsFrom(after, zone).takeWhile { it.at <= now }
         .lastOrNull { it.at > after && now < maxOf(it.occurrence.over.millis(zone), it.at) + GRACE }
 }.sortedBy { it.at }
+
+// "In 10 minutes" was pressed on the reminder of this day. at: when it comes again, in milliseconds.
+data class Later(val event: Long, val day: LocalDate, val at: Long)
+
+const val LATER = 10 * 60 * 1000L
+
+fun textOf(later: List<Later>): String = later.joinToString(";") { "${it.event} ${it.day} ${it.at}" }
+
+fun laterOf(text: String): List<Later> = text.split(';').mapNotNull { one ->
+    val parts = one.split(' ')
+    if (parts.size != 3) return@mapNotNull null
+    try {
+        Later(parts[0].toLong(), LocalDate.parse(parts[1]), parts[2].toLong())
+    } catch (_: RuntimeException) {
+        null
+    }
+}
+
+// null: its event is gone or was moved, or it is long over
+fun Later.ring(events: List<Event>, now: Long, zone: ZoneId): Occurrence? {
+    val one = events.firstOrNull { it.id == event }?.occurrenceOn(day) ?: return null
+    return one.takeIf { now < maxOf(it.over.millis(zone), at) + GRACE }
+}
+
+// Further away than it can be: the clock was set back. A minute more, as "now" can be from just before the button was pressed.
+fun Later.isDue(now: Long) = at <= now || at > now + LATER + 60_000
+
+// For the widget: what isn't over yet, from today on
+fun upcoming(events: List<Event>, now: LocalDateTime, count: Int): List<Occurrence> {
+    val today = now.toLocalDate()
+    return events.flatMap { event -> event.occurrencesFrom(today).filter { it.over > now }.take(count).toList() }
+        .sortedWith(compareBy<Occurrence> { maxOf(it.day, today) }.then(DayOrder)).take(count)
+}
+
+// When the widget has to be drawn again: something is over, or a new day begins
+fun nextChange(shown: List<Occurrence>, now: LocalDateTime): LocalDateTime =
+    (shown.map { it.over } + now.toLocalDate().plusDays(1).atStartOfDay()).filter { it > now }.min()
 
 fun partsOf(words: String): List<String> = words.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
 

@@ -56,20 +56,24 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-enum class Kinds { MAIN, EVENT, CALENDARS, SETTINGS }
+enum class Kinds { MAIN, SHOW, EVENT, CALENDARS, SETTINGS }
 
-// EVENT: id 0 is a new one on this day, time null = at the next full hour
-data class Page(val kind: Kinds, val id: Long = 0, val day: LocalDate? = null, val time: LocalTime? = null) {
-    val key get() = "$kind $id $day $time"
+// SHOW: an event to look at. EVENT: to change it, id 0 is a new one on this day, time null = at the next full hour.
+// given: a number for each event that another app wants to add
+data class Page(val kind: Kinds, val id: Long = 0, val day: LocalDate? = null, val time: LocalTime? = null, val given: Long = 0) {
+    val key get() = "$kind $id $day $time $given"
 }
 
-private const val PARTS = 4
+// A page that something outside asks for. new: what is filled in already.
+class Wanted(val page: Page, val new: Event? = null)
+
+private const val PARTS = 5
 
 private val PagesSaver = listSaver<List<Page>, String>(
-    { pages -> pages.flatMap { listOf(it.kind.name, it.id.toString(), it.day?.toString().orEmpty(), it.time?.toString().orEmpty()) } },
+    { pages -> pages.flatMap { listOf(it.kind.name, it.id.toString(), it.day?.toString().orEmpty(), it.time?.toString().orEmpty(), it.given.toString()) } },
     { texts ->
-        texts.chunked(PARTS).map { (kind, id, day, time) ->
-            Page(Kinds.valueOf(kind), id.toLong(), day.ifEmpty { null }?.let { LocalDate.parse(it) }, time.ifEmpty { null }?.let { LocalTime.parse(it) })
+        texts.chunked(PARTS).map { (kind, id, day, time, given) ->
+            Page(Kinds.valueOf(kind), id.toLong(), day.ifEmpty { null }?.let { LocalDate.parse(it) }, time.ifEmpty { null }?.let { LocalTime.parse(it) }, given.toLong())
         }
     },
 )
@@ -105,7 +109,7 @@ class Hands(
         app.scope.launch {
             try {
                 if (day == null) app.store.delete(event.id) else app.store.skip(event, day)
-                app.reminders.hide(event.id)
+                if (day == null) app.reminders.forget(event.id) else app.reminders.hide(event.id)
                 messages.show(context.getString(R.string.deleted), undo = { bringBack(event) })
             } catch (e: CancellationException) {
                 throw e
@@ -161,9 +165,9 @@ private fun rememberNow(): LocalDateTime {
 
 private const val MINUTE = 60_000L
 
-// file: an .ics that another app opened. event: of a notification that was pressed.
+// file: an .ics that another app opened. wanted: by a notification, the widget or another app.
 @Composable
-fun Screens(app: CalendarApp, file: Uri?, onFileTaken: () -> Unit, event: Page?, onEventTaken: () -> Unit) {
+fun Screens(app: CalendarApp, file: Uri?, onFileTaken: () -> Unit, wanted: Wanted?, onWantedTaken: () -> Unit) {
     val context = LocalContext.current
     val messages = rememberMessages()
     val now = rememberNow()
@@ -220,11 +224,14 @@ fun Screens(app: CalendarApp, file: Uri?, onFileTaken: () -> Unit, event: Page?,
             onFileTaken()
         }
     }
-    LaunchedEffect(event) {
-        if (event != null) {
+    // Only until its page has read it, then the page keeps it like everything that is typed
+    val given = remember { HashMap<Long, Event>() }
+    LaunchedEffect(wanted) {
+        if (wanted != null) {
+            wanted.new?.let { given[wanted.page.given] = it }
             // On top: what is being typed on the page below stays
-            pages = pages.filterNot { it == event } + event
-            onEventTaken()
+            pages = pages.filterNot { it == wanted.page } + wanted.page
+            onWantedTaken()
         }
     }
 
@@ -247,10 +254,12 @@ fun Screens(app: CalendarApp, file: Uri?, onFileTaken: () -> Unit, event: Page?,
         holder.SaveableStateProvider(page.key) {
             when (page.kind) {
                 Kinds.MAIN -> MainPage(hands, words, now, day, { day = it.coerceIn(FirstDay, LastDay) }, isWeek, { isWeek = it }) { pages = pages + it }
-                Kinds.EVENT -> EventPage(hands, words, page, ::close) {
-                    day = it.coerceIn(FirstDay, LastDay)
-                    // Saving can take a moment, and another page may be on top by now
-                    pages = pages.filterNot { one -> one == page }
+                Kinds.SHOW -> ShowPage(hands, words, page, ::close) { pages = pages + Page(Kinds.EVENT, page.id, it) }
+                Kinds.EVENT -> EventPage(hands, words, page, given[page.given], ::close) { id, on ->
+                    day = on.coerceIn(FirstDay, LastDay)
+                    // Saving can take a moment, and another page may be on top by now. The page below shows it as it is now:
+                    // on another day, or as an event of its own.
+                    pages = pages.filterNot { it == page }.map { if (it.kind == Kinds.SHOW && it.id == page.id) Page(Kinds.SHOW, id, on) else it }.distinct()
                 }
                 Kinds.CALENDARS -> CalendarsPage(hands, ::close)
                 Kinds.SETTINGS -> SettingsPage(hands, words, ::close)

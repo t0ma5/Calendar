@@ -77,7 +77,9 @@ private fun rule(event: Event): String? {
     val text = when (event.repeat) {
         Repeat.NEVER -> return null
         Repeat.DAY -> "FREQ=DAILY"
-        Repeat.WEEK -> "FREQ=WEEKLY"
+        Repeat.WEEK -> "FREQ=WEEKLY" + (if (event.every > 1) ";INTERVAL=${event.every}" else "") +
+            // To which week a Sunday belongs must be said when some weeks are left out
+            if (event.days.size > 1) ";BYDAY=" + event.days.joinToString(",", transform = ::code) + (if (event.every > 1) ";WKST=MO" else "") else ""
         // Without the days other calendars would leave out the short months
         Repeat.MONTH -> "FREQ=MONTHLY" + if (day > 28) ";BYMONTHDAY=${lastDays(day)};BYSETPOS=-1" else ""
         Repeat.YEAR -> "FREQ=YEARLY" + if (day == 29 && event.start.monthValue == 2) ";BYMONTH=2;BYMONTHDAY=28,29;BYSETPOS=-1" else ""
@@ -258,7 +260,8 @@ private fun event(block: Block, here: ZoneId): ReadEvent {
     var isOnce = block.lines.any { it.name == "RDATE" }
     val rules = block.lines.filter { it.name == "RRULE" }
     if (rules.isNotEmpty() && !isOnce) {
-        val repeating = if (rules.size == 1) repeating(event, rules[0].value, from.time, here) else null
+        val isFossify = block.first(COLOR) != null || block.first(COLOR_OLD) != null
+        val repeating = if (rules.size == 1) repeating(event, rules[0].value, from.time, here, isFossify) else null
         if (repeating == null || !repeating.canRepeat) {
             isOnce = true
         } else {
@@ -287,17 +290,41 @@ private fun event(block: Block, here: ZoneId): ReadEvent {
     return ReadEvent(event.copy(reminder = reminder), isOnce, !isSame)
 }
 
+// A rule that another app gave without a file, for an event with the time of this phone. null: this app has no such repeat.
+fun withRule(event: Event, rule: String, here: ZoneId): Event? = try {
+    repeating(event, rule.trim().removePrefix("RRULE:"), event.start, here, false)?.takeIf { it.canRepeat }
+} catch (_: Exception) {
+    null
+}
+
+// More weeks than that are no mistake of ours
+private const val MOST_WEEKS = 99
+
 // null: this app has no such repeat. day: the start as it is in the file, in its own time zone.
-private fun repeating(event: Event, text: String, day: LocalDateTime, here: ZoneId): Event? {
+// isFossify: the time is in UTC, but the days of the week are those of the phone.
+private fun repeating(event: Event, text: String, day: LocalDateTime, here: ZoneId, isFossify: Boolean): Event? {
     val parts = text.trim().uppercase(Locale.ROOT).split(';').filter { it.isNotBlank() }.associate { it.substringBefore('=').trim() to it.substringAfter('=', "").trim() }
     if (!setOf("FREQ", "INTERVAL", "COUNT", "UNTIL", "WKST", "BYDAY", "BYMONTHDAY", "BYMONTH", "BYSETPOS").containsAll(parts.keys)) return null
-    if ((parts["INTERVAL"] ?: "1") != "1") return null
+    val every = (parts["INTERVAL"] ?: "1").toIntOrNull()?.takeIf { it in 1..MOST_WEEKS } ?: return null
+    if (every > 1 && parts["FREQ"] != "WEEKLY") return null
     val weekday = parts["BYDAY"]
     val monthDay = parts["BYMONTHDAY"]
     val month = parts["BYMONTH"]
     val position = parts["BYSETPOS"]
-    // Fossify writes the time in UTC and the weekday of the phone
-    val isWeekday = weekday == null || weekday == code(day.dayOfWeek) || weekday == code(event.start.dayOfWeek)
+    // In the time of this phone it can be the day before or after
+    val shift = ChronoUnit.DAYS.between(day.toLocalDate(), event.start.toLocalDate())
+    val listed = weekday?.split(',')?.map { name -> DayOfWeek.entries.firstOrNull { code(it) == name.trim() } ?: return null }?.toSet()
+    // null: it doesn't begin on one of its days
+    val days = when {
+        listed == null -> setOf(event.start.dayOfWeek)
+        isFossify && event.start.dayOfWeek in listed -> listed
+        day.dayOfWeek in listed -> listed.map { it.plus(shift) }.toSet()
+        event.start.dayOfWeek in listed -> listed
+        else -> null
+    }
+    // Here weeks begin on Monday. That is the same if no day would come into another week.
+    val weekStart = (DayOfWeek.entries.firstOrNull { code(it) == parts["WKST"] } ?: DayOfWeek.MONDAY).plus(shift)
+    val isWeekly = days != null && (every == 1 || days.all { it < weekStart } || days.all { it >= weekStart })
     val number = if (monthDay == event.start.dayOfMonth.toString()) event.start.dayOfMonth else day.dayOfMonth
     val isMonthDay = when {
         position != null -> position == "-1" && number > 28 && monthDay == lastDays(number)
@@ -306,13 +333,14 @@ private fun repeating(event: Event, text: String, day: LocalDateTime, here: Zone
     }
     val isMonth = month == null || month == day.monthValue.toString() || month == event.start.monthValue.toString()
     val repeat = when (parts["FREQ"]) {
-        "DAILY" -> Repeat.DAY.takeIf { weekday == null && monthDay == null && month == null && position == null }
-        "WEEKLY" -> Repeat.WEEK.takeIf { isWeekday && monthDay == null && month == null && position == null }
+        // "Every day, but only from Monday to Friday"
+        "DAILY" -> (if (weekday == null) Repeat.DAY else Repeat.WEEK).takeIf { isWeekly && monthDay == null && month == null && position == null }
+        "WEEKLY" -> Repeat.WEEK.takeIf { isWeekly && monthDay == null && month == null && position == null }
         "MONTHLY" -> Repeat.MONTH.takeIf { weekday == null && month == null && isMonthDay }
         "YEARLY" -> Repeat.YEAR.takeIf { weekday == null && isMonth && isMonthDay }
         else -> null
     } ?: return null
-    val new = event.copy(repeat = repeat)
+    val new = event.copy(repeat = repeat, every = every, weekdays = if (repeat == Repeat.WEEK && days != null && days.size > 1) days else emptySet())
     // In other calendars "every month on the 31st" leaves out the short months, and the 29th of February comes every four
     // years. Here it would be the last day of those months, so they are left out one by one.
     val base = if (number == event.start.dayOfMonth) event.start else day

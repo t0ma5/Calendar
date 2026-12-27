@@ -3,6 +3,7 @@ package calendar.app.data
 
 import android.content.res.Resources
 import calendar.app.R
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -66,7 +67,15 @@ data class Words(private val resources: Resources, val today: LocalDate) {
         Reminder.DAY -> if (allDay) resources.getString(R.string.reminder_day_before, time(MorningTime)) else resources.getString(R.string.reminder_day)
     }
 
-    fun repeat(repeat: Repeat): String = resources.getString(
+    // "Mon, Thu"
+    fun days(days: Collection<DayOfWeek>): String = days.sorted().joinToString(", ") { name(it).take(3) }
+
+    fun name(day: DayOfWeek): String = day.name.lowercase().replaceFirstChar { it.uppercase() }
+
+    // Everything about it: "Every 2 weeks · Mon, Thu"
+    fun repeat(event: Event): String = repeat(event.repeat, event.every) + if (event.days.size > 1) " · " + days(event.days) else ""
+
+    fun repeat(repeat: Repeat, every: Int): String = if (repeat == Repeat.WEEK && every > 1) resources.getString(R.string.repeat_weeks, every) else resources.getString(
         when (repeat) {
             Repeat.NEVER -> R.string.repeat_never
             Repeat.DAY -> R.string.repeat_day

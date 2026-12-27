@@ -3,6 +3,7 @@ package calendar.app
 import android.app.AlarmManager
 import android.app.NotificationManager
 import android.content.Intent
+import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
@@ -11,8 +12,11 @@ import calendar.app.data.EventCalendar
 import calendar.app.data.FromFile
 import calendar.app.data.Reminder
 import calendar.app.data.Repeat
+import calendar.app.data.Store
+import calendar.app.data.laterOf
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -76,6 +80,41 @@ class StoreTest {
         assertEquals(full.copy(id = id), store.event(id))
         run { store.put(full.copy(id = id, name = "Other", skipped = emptySet())) }
         assertEquals(full.copy(id = id, name = "Other", skipped = emptySet()), store.events.single())
+    }
+
+    @Test
+    fun keepsTheDaysOfTheWeek() {
+        ready()
+        val both = event().copy(repeat = Repeat.WEEK, every = 2, weekdays = setOf(DayOfWeek.MONDAY, DayOfWeek.THURSDAY))
+        val id = run { store.put(both) }
+        assertEquals(both.copy(id = id), store.event(id))
+    }
+
+    // The file of version 0.1.6: the events must still be there
+    @Test
+    fun readsTheOldDatabase() {
+        val file = app.getDatabasePath("old.db").apply { parentFile!!.mkdirs() }
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            db.execSQL("CREATE TABLE calendars (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, color INTEGER NOT NULL, shown INTEGER NOT NULL)")
+            db.execSQL(
+                "CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL UNIQUE, " +
+                    "calendar INTEGER NOT NULL REFERENCES calendars(id) ON DELETE CASCADE, name TEXT NOT NULL, place TEXT NOT NULL, note TEXT NOT NULL, " +
+                    "start TEXT NOT NULL, finish TEXT NOT NULL, all_day INTEGER NOT NULL, repeat TEXT NOT NULL, until TEXT, reminder TEXT NOT NULL, saved INTEGER NOT NULL)",
+            )
+            db.execSQL("CREATE TABLE skipped (event INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE, day TEXT NOT NULL, PRIMARY KEY (event, day)) WITHOUT ROWID")
+            db.execSQL("INSERT INTO calendars VALUES (1, 'Mine', 5, 1)")
+            db.execSQL("INSERT INTO events VALUES (7, 'u', 1, 'Lesson', 'Here', '', '2027-01-04T10:00', '2027-01-04T11:00', 0, 'WEEK', NULL, 'HOUR', 3)")
+            db.execSQL("INSERT INTO skipped VALUES (7, '2027-01-11')")
+            db.version = 1
+        }
+        val old = Store(app, "old.db")
+        assertTrue(run { old.ready() })
+        val lesson = Event(
+            7, "u", 1, "Lesson", "Here", "", start, start.plusHours(1), repeat = Repeat.WEEK, skipped = setOf(LocalDate.of(2027, 1, 11)), reminder = Reminder.HOUR, saved = 3,
+        )
+        assertEquals(listOf(lesson), old.events)
+        run { old.put(lesson.copy(every = 2)) }
+        assertEquals(2, old.event(7)!!.every)
     }
 
     @Test
@@ -188,6 +227,37 @@ class StoreTest {
         // Only once
         run { app.reminders.check() }
         assertNull(shown.getNotification("$id", 0))
+    }
+
+    // The button in the notification
+    @Test
+    fun ringsAgain() {
+        ready()
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val now = LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES)
+        val id = run { store.put(event().copy(start = now.plusMinutes(5), end = now.plusHours(1), reminder = Reminder.TEN_MINUTES)) }
+        run { app.reminders.check() }
+        app.settings.remindedUntil = System.currentTimeMillis() - 20 * 60 * 1000
+        run { app.reminders.check() }
+        val shown = shadowOf(app.getSystemService(NotificationManager::class.java))
+        val button = shown.getNotification("$id", 0).actions.single()
+        assertEquals("In 10 minutes", button.title)
+        button.actionIntent.send()
+        waitFor("put off") { laterOf(app.settings.later).size == 1 && alarms.isNotEmpty() }
+        assertNull(shown.getNotification("$id", 0))
+        val later = laterOf(app.settings.later).single()
+        run { app.reminders.check() }
+        assertEquals(listOf(later.at), alarms.map { it.triggerAtMs })
+        assertNull(shown.getNotification("$id", 0))
+        // Ten minutes are over
+        app.settings.later = "$id ${later.day} ${System.currentTimeMillis() - 1}"
+        run { app.reminders.check() }
+        assertEquals("Lesson", shown.getNotification("$id", 0).extras.getString("android.title"))
+        assertEquals("", app.settings.later)
+        // Changed meanwhile
+        run { app.reminders.remindAgain(id, later.day) }
+        app.reminders.forget(id)
+        assertEquals("", app.settings.later)
     }
 
     @Test

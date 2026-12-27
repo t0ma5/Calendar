@@ -12,6 +12,8 @@ import calendar.app.data.Files
 import calendar.app.data.Reminders
 import calendar.app.data.Settings
 import calendar.app.data.Store
+import java.time.LocalDate
+import java.time.format.DateTimeParseException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +34,8 @@ class CalendarApp : Application() {
         private set
     lateinit var backup: Backup
         private set
+    lateinit var widget: Widget
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -40,14 +44,27 @@ class CalendarApp : Application() {
         reminders = Reminders(this, store, settings)
         files = Files(this, scope, store, settings)
         backup = Backup(this, settings, files)
-        store.onChange = ::remind
+        widget = Widget(this, store, settings)
+        store.onChange = ::refresh
         // Also here: Android forgets the alarm when the app is stopped in the settings
-        remind()
+        refresh()
         backup.plan()
     }
 
-    fun remind() {
-        scope.launch { checkReminders() }
+    private fun refresh() {
+        scope.launch {
+            checkReminders()
+            drawWidget()
+        }
+    }
+
+    // Nor must the widget
+    suspend fun drawWidget() = try {
+        widget.draw()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.e("Calendar", "Widget", e)
     }
 
     // A reminder that goes wrong must not stop the app
@@ -60,7 +77,7 @@ class CalendarApp : Application() {
     }
 }
 
-// The alarm, and what makes a new one necessary: a restart, an update of the app, another time
+// The alarms, "In 10 minutes" in a notification, and what makes new alarms necessary: a restart, an update of the app, another time
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext as CalendarApp
@@ -68,15 +85,32 @@ class ReminderReceiver : BroadcastReceiver() {
         val pending = goAsync()
         app.scope.launch {
             try {
-                app.checkReminders()
+                if (intent.action == AGAIN) again(app, intent) else app.checkReminders()
+                app.drawWidget()
             } finally {
                 pending.finish()
             }
         }
     }
 
+    private suspend fun again(app: CalendarApp, intent: Intent) {
+        try {
+            app.reminders.remindAgain(intent.getLongExtra(MainActivity.EVENT, 0), LocalDate.parse(intent.getStringExtra(MainActivity.DAY).orEmpty()))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: DateTimeParseException) {
+            // Not from this app
+        } catch (e: Exception) {
+            Log.e("Calendar", "Reminders", e)
+        }
+    }
+
     companion object {
         const val RING = "calendar.app.RING"
+        const val AGAIN = "calendar.app.AGAIN"
+
+        // Only the widget has to be drawn again
+        const val DRAW = "calendar.app.DRAW"
     }
 }
 

@@ -2,8 +2,13 @@ package calendar.app
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.content.Intent
 import android.os.Looper
+import android.provider.CalendarContract
+import android.view.View
 import android.view.inspector.WindowInspector
+import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
@@ -15,13 +20,16 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.test.platform.app.InstrumentationRegistry
 import calendar.app.data.Event
 import calendar.app.data.EventCalendar
 import calendar.app.data.Reminder
 import calendar.app.data.Repeat
+import calendar.app.data.upcoming
 import java.io.File
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
@@ -61,6 +69,15 @@ class ScreenTest {
     private fun pressText(text: String) = rule.onNode(hasText(text) and hasClickAction()).performClick()
     private fun field(label: String) = rule.onNode(hasContentDescription(label) and hasSetTextAction())
 
+    private fun hasLabel(label: String) = rule.onAllNodes(hasContentDescription(label)).fetchSemanticsNodes().isNotEmpty()
+
+    // From the page that shows an event to the one that changes it
+    private fun edit() {
+        waitFor { hasLabel("Edit") }
+        press("Edit")
+        waitFor { isThere("Edit event") && isThere("Starts") }
+    }
+
     private fun ready() = waitFor { app.store.calendars != null }
 
     private fun fill() {
@@ -80,13 +97,29 @@ class ScreenTest {
     private fun picture(name: String): Bitmap {
         rule.waitForIdle()
         val file = File(System.getProperty("screenshots")!!, "$name.png").apply { parentFile!!.mkdirs() }
-        return rule.runOnUiThread<Bitmap> {
-            // The window in front, for example a menu
-            val view = WindowInspector.getGlobalWindowViews().last { it.width > 0 && it.height > 0 }
-            val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-            view.draw(Canvas(image))
-            file.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            image
+        // The window in front, for example a menu
+        return rule.runOnUiThread<Bitmap> { save(WindowInspector.getGlobalWindowViews().last { it.width > 0 && it.height > 0 }, file) }
+    }
+
+    private fun save(view: View, file: File): Bitmap {
+        val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(image))
+        file.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return image
+    }
+
+    // The widget as a home screen would show it
+    private fun widget(name: String, height: Int, rows: Int): View {
+        val file = File(System.getProperty("screenshots")!!, "$name.png").apply { parentFile!!.mkdirs() }
+        return rule.runOnUiThread<View> {
+            val frame = FrameLayout(rule.activity)
+            val next = upcoming(app.store.shown, today.atTime(10, 45), rows)
+            frame.addView(app.widget.views(next, today).apply(rule.activity, frame))
+            val size = rule.activity.resources.displayMetrics.density
+            frame.measure(View.MeasureSpec.makeMeasureSpec((328 * size).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((height * size).toInt(), View.MeasureSpec.EXACTLY))
+            frame.layout(0, 0, frame.measuredWidth, frame.measuredHeight)
+            save(frame, file)
+            frame
         }
     }
 
@@ -127,7 +160,13 @@ class ScreenTest {
                 add(work, "Team", monday.minusWeeks(4), 9, 10, Repeat.WEEK)
                 add(work, "Plan", monday.plusDays(3), 13, 15)
                 add(family, "Swim", monday.minusWeeks(4).plusDays(1), 16, 17, Repeat.WEEK)
-                add(mine, "Choir", monday.minusWeeks(4).plusDays(2), 15, 17, Repeat.WEEK, "Music school")
+                app.store.put(
+                    Event(
+                        uid = "choir", calendar = mine, name = "Choir", place = "Music school", note = "Bring the blue folder and something to drink.",
+                        start = monday.minusWeeks(4).plusDays(2).atTime(15, 0), end = monday.minusWeeks(4).plusDays(2).atTime(17, 0),
+                        repeat = Repeat.WEEK, weekdays = setOf(DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY), reminder = Reminder.HOUR,
+                    ),
+                )
                 add(mine, "Gym", monday.plusDays(4), 8, 9)
                 add(mine, "Coffee", today, 11, 12, place = "Library")
                 add(family, "Cinema", today, 15, 17)
@@ -139,10 +178,19 @@ class ScreenTest {
         pressText("Week")
         picture("readme-week")
         pressText("Month")
-        pressText("Coffee")
-        waitFor { isThere("Name") }
+        widget("readme-widget", 264, 4)
+        // The event with most to show
+        press("Search")
+        field("Search").performTextInput("choir")
+        waitFor { rule.onAllNodes(hasText("Music school", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(hasText("Choir") and hasClickAction()).performClick()
+        waitFor { hasLabel("Edit") }
         picture("readme-event")
+        edit()
+        picture("readme-edit")
         press("Back")
+        press("Back")
+        press("Close search")
         rule.runOnUiThread { app.settings.light = true }
         picture("readme-light")
     }
@@ -158,6 +206,8 @@ class ScreenTest {
         }
         assertTrue(isBright)
     }
+
+    private fun name(day: DayOfWeek) = day.name.lowercase().replaceFirstChar { it.uppercase() }
 
     @Test
     fun newEvent() {
@@ -177,13 +227,16 @@ class ScreenTest {
         pressText("Choose")
         rule.onNode(hasContentDescription("Repeat", substring = true)).performScrollTo().performClick()
         picture("repeat")
-        pressText("Every week")
+        pressText("Every 2 weeks")
+        rule.onNode(hasContentDescription(name(today.dayOfWeek.plus(1)))).performScrollTo().performClick()
+        picture("days")
         press("Save")
         waitFor { app.store.events.size == 1 }
         val event = app.store.events.single()
         assertEquals(today.atTime(8, 15), event.start)
         assertEquals(today.atTime(9, 15), event.end)
-        assertEquals(Repeat.WEEK, event.repeat)
+        assertEquals(Repeat.WEEK to 2, event.repeat to event.every)
+        assertEquals(setOf(today.dayOfWeek, today.dayOfWeek.plus(1)), event.weekdays)
         assertEquals(Reminder.NEVER, event.reminder)
         waitFor { isThere("Choir") }
     }
@@ -206,7 +259,7 @@ class ScreenTest {
         fill()
         waitFor { isThere("Dentist") }
         pressText("Dentist")
-        waitFor { isThere("Name") }
+        waitFor { hasLabel("Delete") && isThere("Bring the insurance card") }
         press("Delete")
         waitFor { app.store.events.size == 2 && isThere("Undo") }
         rule.onNodeWithText("Dentist").assertDoesNotExist()
@@ -219,8 +272,8 @@ class ScreenTest {
         fill()
         waitFor { isThere("Meeting") }
         pressText("Meeting")
-        waitFor { isThere("Name") }
-        rule.onNode(hasText("Meeting") and hasSetTextAction()).performTextInput("!")
+        edit()
+        rule.onNode(hasText("Meeting") and hasSetTextAction()).performTextReplacement("Party")
         press("Save")
         rule.onNodeWithText("This event repeats").assertExists()
         picture("which")
@@ -228,6 +281,10 @@ class ScreenTest {
         waitFor { app.store.events.size == 4 }
         assertEquals(setOf(today), app.store.events.single { it.repeat == Repeat.WEEK }.skipped)
         assertEquals("Meeting", app.store.events.single { it.repeat == Repeat.WEEK }.name)
+        // The page below shows the one that was changed
+        waitFor { hasLabel("Edit") && isThere("Party") }
+        press("Back")
+        waitFor { hasLabel("Menu") }
     }
 
     @Test
@@ -237,8 +294,55 @@ class ScreenTest {
         rule.waitForIdle()
         picture("week")
         rule.onNode(hasContentDescription("Dentist", substring = true)).performClick()
-        waitFor { isThere("Name") }
+        edit()
         rule.onNode(hasText("Dentist") and hasSetTextAction()).assertExists()
+    }
+
+    // "Add to calendar" in another app
+    @Test
+    fun fromAnotherApp() {
+        ready()
+        val begin = today.plusDays(3).atTime(19, 0)
+        fun millis(hours: Long) = begin.plusHours(hours).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val intent = Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI)
+            .putExtra(CalendarContract.Events.TITLE, "Concert").putExtra(CalendarContract.Events.EVENT_LOCATION, "Hall")
+            .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, millis(0)).putExtra(CalendarContract.EXTRA_EVENT_END_TIME, millis(2))
+        rule.runOnUiThread { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(rule.activity, intent) }
+        waitFor { isThere("New event") && isThere("Concert") }
+        // Nothing is saved before the user says so
+        assertTrue(app.store.events.isEmpty())
+        press("Save")
+        waitFor { app.store.events.size == 1 }
+        val event = app.store.events.single()
+        assertEquals(listOf("Concert", "Hall"), listOf(event.name, event.place))
+        assertEquals(begin to begin.plusHours(2), event.start to event.end)
+    }
+
+    @Test
+    fun showsAnEvent() {
+        fill()
+        waitFor { isThere("Meeting") }
+        pressText("Meeting")
+        waitFor { hasLabel("Edit") }
+        assertTrue(isThere("Every week"))
+        picture("show")
+        press("Delete")
+        rule.onNodeWithText("This event repeats").assertExists()
+        pressText("Only this one")
+        waitFor { app.store.events.first { it.name == "Meeting" }.skipped == setOf(today) }
+        waitFor { hasLabel("Menu") }
+    }
+
+    @Test
+    fun homeScreen() {
+        fill()
+        val full = widget("widget", 200, 3)
+        assertEquals("Holiday", full.findViewById<TextView>(R.id.widget_name).text.toString())
+        assertEquals(3, full.findViewById<android.view.ViewGroup>(R.id.widget_rows).childCount)
+        assertEquals(View.GONE, full.findViewById<View>(R.id.widget_empty).visibility)
+        rule.runOnUiThread { app.settings.light = true }
+        widget("widget-light", 200, 3)
+        assertEquals(View.VISIBLE, widget("widget-empty", 110, 0).findViewById<View>(R.id.widget_empty).visibility)
     }
 
     @Test
@@ -283,9 +387,14 @@ class ScreenTest {
         picture("month-large")
         pressText("Week")
         picture("week-large")
+        widget("widget-large", 200, 1)
         press("New event")
         waitFor { isThere("Name") }
         picture("event-large")
+        rule.onNode(hasContentDescription("Repeat", substring = true)).performScrollTo().performClick()
+        pressText("Every week")
+        rule.onNode(hasContentDescription(name(today.dayOfWeek))).performScrollTo()
+        picture("days-large")
     }
 
     @Test
@@ -311,5 +420,8 @@ class ScreenTest {
         picture("month-light")
         pressText("Week")
         picture("week-light")
+        rule.onNode(hasContentDescription("Dentist", substring = true)).performClick()
+        waitFor { hasLabel("Edit") }
+        picture("show-light")
     }
 }

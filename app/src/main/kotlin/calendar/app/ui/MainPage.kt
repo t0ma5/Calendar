@@ -94,7 +94,7 @@ fun MainPage(
     val calendars = store.calendars
     val shown = remember(store.events, calendars) { Shown(store.shown, calendars.orEmpty()) }
     val first = app.settings.firstDay
-    fun open(one: Occurrence) = onOpen(Page(Kinds.EVENT, one.event.id, one.day))
+    fun open(one: Occurrence) = onOpen(Page(Kinds.SHOW, one.event.id, one.day))
 
     Column(Modifier.fillMaxSize().statusBarsPadding().besideCutout()) {
         val typed = searched

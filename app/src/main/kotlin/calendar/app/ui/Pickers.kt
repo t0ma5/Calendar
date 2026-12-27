@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -295,6 +296,36 @@ fun ChooseField(value: String, spoken: String, modifier: Modifier = Modifier, la
         }
         if (problem != null) {
             Text(problem, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, scheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+// The days of the week, any number of them. The last one can't be turned off.
+@Composable
+fun DaysField(chosen: List<DayOfWeek>, first: DayOfWeek, words: Words, modifier: Modifier = Modifier, onChange: (Set<DayOfWeek>) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Column(modifier, Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(R.string.repeat_days), color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        Row(Modifier.fillMaxWidth().border(1.dp, scheme.outline)) {
+            for (i in 0L until WEEK) {
+                val day = first.plus(i)
+                val isOn = day in chosen
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .toggleable(isOn, role = Role.Checkbox) { onChange(if (it) chosen.toSet() + day else chosen.toSet() - day) }
+                        .semantics { contentDescription = words.name(day) }
+                        .heightIn(min = 52.dp),
+                    Alignment.Center,
+                ) {
+                    // A line too, so it isn't told by the two grays alone
+                    val line = Modifier.drawBehind { if (isOn) drawRect(scheme.onSurface, Offset(0f, size.height + 4.dp.toPx()), Size(size.width, 2.dp.toPx())) }
+                    Text(
+                        words.name(day).take(2), line.clearAndSetSemantics {}, if (isOn) scheme.onSurface else scheme.onSurfaceVariant,
+                        softWrap = false, maxLines = 1, style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
         }
     }
 }

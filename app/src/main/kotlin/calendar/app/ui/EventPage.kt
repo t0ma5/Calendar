@@ -42,10 +42,11 @@ import calendar.app.data.Settings
 import calendar.app.data.Store
 import calendar.app.data.Words
 import calendar.app.data.changeAll
-import java.time.Duration
+import calendar.app.data.nextHour
+import calendar.app.data.textOf
+import calendar.app.data.weekdaysOf
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.LocalTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -53,11 +54,13 @@ import kotlinx.coroutines.launch
 private fun pack(event: Event) = listOf(
     event.id.toString(), event.uid, event.calendar.toString(), event.name, event.place, event.note, event.start.toString(), event.end.toString(),
     event.allDay.toString(), event.repeat.name, event.until?.toString().orEmpty(), event.reminder.name,
+    event.every.toString(), textOf(event.weekdays),
 )
 
 private fun unpack(texts: List<String>) = Event(
     texts[0].toLong(), texts[1], texts[2].toLong(), texts[3], texts[4], texts[5], LocalDateTime.parse(texts[6]), LocalDateTime.parse(texts[7]),
     texts[8].toBoolean(), Repeat.valueOf(texts[9]), texts[10].ifEmpty { null }?.let { LocalDate.parse(it) }, reminder = Reminder.valueOf(texts[11]),
+    every = texts[12].toInt(), weekdays = weekdaysOf(texts[13]),
 )
 
 // Nothing is kept for an empty list
@@ -69,26 +72,22 @@ private val BeforeSaver = listSaver<Event?, String>(
     { texts -> unpack(texts) },
 )
 
-private enum class Ask { START_DAY, START_TIME, END_DAY, END_TIME, REPEAT, UNTIL, REMINDER, CALENDAR, LEAVE, SAVE_WHICH, STOP, DELETE_WHICH }
+private enum class Ask { START_DAY, START_TIME, END_DAY, END_TIME, REPEAT, UNTIL, REMINDER, CALENDAR, LEAVE, SAVE_WHICH, STOP }
 
-// An hour long, on the chosen day at the next full hour
-private fun newEvent(page: Page, store: Store, settings: Settings): Event {
+// An hour long, on the chosen day at the next full hour. given: from another app.
+private fun newEvent(page: Page, given: Event?, store: Store, settings: Settings): Event {
     val now = LocalDateTime.now()
-    val start = (page.day ?: now.toLocalDate()).atTime(page.time ?: LocalTime.of(minOf(now.hour + 1, LAST_HOUR), 0))
+    val day = page.day ?: now.toLocalDate()
+    val start = page.time?.let { day.atTime(it) } ?: nextHour(day, now)
     val calendars = store.calendars.orEmpty()
     val calendar = calendars.firstOrNull { it.id == settings.lastCalendar && it.isShown } ?: calendars.firstOrNull { it.isShown } ?: calendars.first()
+    if (given != null) return given.copy(calendar = calendar.id, reminder = settings.reminder.fitting(given.allDay))
     return Event(calendar = calendar.id, start = start, end = start.plusHours(1), reminder = settings.reminder)
 }
 
-// How it is on the day that was opened. If it isn't on this day any more, on the nearest one.
-private fun occurrence(page: Page, store: Store, today: LocalDate): Occurrence? {
-    val event = store.event(page.id) ?: return null
-    return page.day?.let { event.occurrenceOn(it) } ?: event.nearest(today)
-}
-
-// onSaved: the day where the event is now
+// onSaved: the event and the day where it is now
 @Composable
-fun EventPage(hands: Hands, words: Words, page: Page, onClose: () -> Unit, onSaved: (LocalDate) -> Unit) {
+fun EventPage(hands: Hands, words: Words, page: Page, given: Event?, onClose: () -> Unit, onSaved: (Long, LocalDate) -> Unit) {
     val app = hands.app
     val store = app.store
     // As it was when the page was opened, and as it is typed now
@@ -108,7 +107,7 @@ fun EventPage(hands: Hands, words: Words, page: Page, onClose: () -> Unit, onSav
         // Android stopped the app, or another page was on top
         val isBack = typed != null
         if (isBack && before != null) return@LaunchedEffect
-        val start = if (!isReady) null else if (isNew) newEvent(page, store, app.settings) else occurrence(opened?.let { page.copy(day = it) } ?: page, store, words.today)?.let { it.event.copy(start = it.start, end = it.end) }
+        val start = if (!isReady) null else if (isNew) newEvent(page, given, store, app.settings) else occurrence(opened?.let { page.copy(day = it) } ?: page, store, words.today)?.let { it.event.copy(start = it.start, end = it.end) }
         // Moved meanwhile on a page above this one: what was typed belongs to a day that isn't there any more
         val isMoved = isBack && start != null && start.repeat != Repeat.NEVER && start.start.toLocalDate() != opened
         if (start == null || isMoved) {
@@ -133,14 +132,14 @@ fun EventPage(hands: Hands, words: Words, page: Page, onClose: () -> Unit, onSav
     }
 
     // In the scope of the app: it is saved also if the app is left now
-    fun write(day: LocalDate, work: suspend () -> Unit) {
+    fun write(day: LocalDate, work: suspend () -> Long) {
         ask = null
         isSaving = true
         app.scope.launch {
             try {
-                work()
-                if (page.id != 0L) app.reminders.hide(page.id)
-                onSaved(day)
+                val id = work()
+                if (page.id != 0L) app.reminders.forget(page.id)
+                onSaved(id, day)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -157,8 +156,9 @@ fun EventPage(hands: Hands, words: Words, page: Page, onClose: () -> Unit, onSav
 
     fun saveAll(now: Event) = write(now.start.toLocalDate()) {
         val shownBefore = old?.let { Occurrence(it, it.start) }
-        store.put(if (whole == null || shownBefore == null) ready(now).tidy() else changeAll(whole, shownBefore, ready(now)))
+        val id = store.put(if (whole == null || shownBefore == null) ready(now).tidy() else changeAll(whole, shownBefore, ready(now)))
         if (isNew) app.settings.lastCalendar = now.calendar
+        id
     }
 
     fun saveOne(now: Event, all: Event, day: LocalDate) = write(now.start.toLocalDate()) {
@@ -179,25 +179,15 @@ fun EventPage(hands: Hands, words: Words, page: Page, onClose: () -> Unit, onSav
             !isNew && !isChanged -> onClose()
             whole == null || whole.repeat == Repeat.NEVER -> saveAll(event)
             event.repeat == Repeat.NEVER -> ask = Ask.STOP
-            // How it repeats can only be changed for all of them
-            event.repeat != whole.repeat || event.until != whole.until -> saveAll(event)
+            // How it repeats can only be changed for all of them. On another day of the week it can be only this one.
+            event.repeat != whole.repeat || event.every != whole.every || event.until != whole.until || event.days != old.startingAt(event.start).days -> saveAll(event)
             else -> ask = Ask.SAVE_WHICH
         }
     }
 
     // Without what was there before nothing can be saved: a series would lose its first days
     val canSave = !isSaving && old != null
-    ToolScreen(stringResource(if (isNew) R.string.new_event else R.string.event), ::close, {
-        if (whole != null && old != null) {
-            IconAction(R.drawable.ic_delete, stringResource(R.string.delete), {
-                if (whole.repeat != Repeat.NEVER) {
-                    ask = Ask.DELETE_WHICH
-                } else {
-                    hands.delete(whole, null)
-                    onClose()
-                }
-            }, enabled = !isSaving)
-        }
+    ToolScreen(stringResource(if (isNew) R.string.new_event else R.string.edit_event), ::close, {
         if (event != null) IconAction(R.drawable.ic_check, stringResource(R.string.save), ::save, enabled = canSave)
     }) {
         if (event != null) {
@@ -213,8 +203,12 @@ fun EventPage(hands: Hands, words: Words, page: Page, onClose: () -> Unit, onSav
         ask = null
     }
 
-    // The end goes along, so the event stays as long as it is
-    fun startAt(start: LocalDateTime) = change(event.copy(start = start, end = start.plus(Duration.between(event.start, event.end))))
+    // The end goes along, so the event stays as long as it is. As long as nobody chose other days of the week, they are
+    // counted from those before: from Monday over Thursday to Friday is the same as from Monday to Friday.
+    fun startAt(start: LocalDateTime) {
+        val isAsBefore = event.repeat == old.repeat && event.days == old.startingAt(event.start).days
+        change(event.startingAt(start).copy(weekdays = (if (isAsBefore) old else event).startingAt(start).weekdays))
+    }
 
     val first = app.settings.firstDay
     val cancel = Action(stringResource(R.string.cancel)) { ask = null }
@@ -224,8 +218,17 @@ fun EventPage(hands: Hands, words: Words, page: Page, onClose: () -> Unit, onSav
         Ask.START_TIME -> TimeBox(stringResource(R.string.start_time), event.start.toLocalTime(), { ask = null }) { startAt(event.start.toLocalDate().atTime(it)) }
         Ask.END_DAY -> DayBox(stringResource(R.string.ends), event.end.toLocalDate(), first, words, { ask = null }) { change(event.copy(end = it.atTime(event.end.toLocalTime()))) }
         Ask.END_TIME -> TimeBox(stringResource(R.string.end_time), event.end.toLocalTime(), { ask = null }) { change(event.copy(end = event.end.toLocalDate().atTime(it))) }
-        Ask.REPEAT -> ChoiceBox(stringResource(R.string.repeat), Repeat.entries.map { it to words.repeat(it) }, event.repeat, { ask = null }) {
-            change(event.copy(repeat = it, until = event.until.takeIf { _ -> it != Repeat.NEVER }))
+        Ask.REPEAT -> {
+            // More weeks than two can only come from a file
+            val choices = Repeat.entries.flatMap { repeat -> (if (repeat == Repeat.WEEK) setOf(1, 2, event.every).sorted() else listOf(1)).map { repeat to it } }
+            ChoiceBox(stringResource(R.string.repeat), choices.map { it to words.repeat(it.first, it.second) }, event.repeat to event.every, { ask = null }) { (repeat, every) ->
+                change(
+                    event.copy(
+                        repeat = repeat, every = every, until = event.until.takeIf { repeat != Repeat.NEVER },
+                        weekdays = if (repeat == Repeat.WEEK) event.weekdays else emptySet(),
+                    ),
+                )
+            }
         }
         Ask.UNTIL -> DayBox(
             stringResource(R.string.repeat_until), event.until ?: event.start.toLocalDate(), first, words, { ask = null },
@@ -254,21 +257,6 @@ fun EventPage(hands: Hands, words: Words, page: Page, onClose: () -> Unit, onSav
             stringResource(R.string.stop_title), stringResource(R.string.stop_text, words.shortDay(event.start.toLocalDate())), stringResource(R.string.stop),
             { ask = null }, { saveAll(event) }, danger = true,
         )
-        Ask.DELETE_WHICH -> {
-            fun delete(day: LocalDate?) {
-                ask = null
-                whole?.let { hands.delete(it, day) }
-                onClose()
-            }
-            ActionBox(
-                stringResource(R.string.which_title), stringResource(R.string.which_delete), { ask = null },
-                listOf(
-                    cancel,
-                    Action(stringResource(R.string.all_of_them), danger = true) { delete(null) },
-                    Action(stringResource(R.string.only_this), strong = true, danger = true) { delete(old.start.toLocalDate()) },
-                ),
-            )
-        }
     }
 }
 
@@ -290,7 +278,8 @@ private fun Form(
             ChooseField(words.day(event.end.toLocalDate()), stringResource(R.string.ends), Modifier.weight(1f), problem = endProblem) { onAsk(Ask.END_DAY) }
             if (!event.allDay) TimeField(words.time(event.end), stringResource(R.string.end_time)) { onAsk(Ask.END_TIME) }
         }
-        ChooseField(words.repeat(event.repeat), stringResource(R.string.repeat), side, problem = repeatProblem) { onAsk(Ask.REPEAT) }
+        ChooseField(words.repeat(event.repeat, event.every), stringResource(R.string.repeat), side, problem = repeatProblem) { onAsk(Ask.REPEAT) }
+        if (event.repeat == Repeat.WEEK) DaysField(event.days, hands.app.settings.firstDay, words, side) { onChange(event.onDays(it)) }
         if (event.repeat != Repeat.NEVER) {
             ChooseField(event.until?.let { words.fullDay(it) } ?: stringResource(R.string.for_ever), stringResource(R.string.repeat_until), side, problem = untilProblem) { onAsk(Ask.UNTIL) }
         }
@@ -314,8 +303,6 @@ private fun Form(
 // Beside the day. The label above belongs to both.
 @Composable
 private fun TimeField(time: String, label: String, onClick: () -> Unit) = ChooseField(time, label, Modifier.width(IntrinsicSize.Max), label = " ", onClick = onClick)
-
-private const val LAST_HOUR = 23
 
 // Read again when the user comes back from Android's settings or from its question
 @Composable

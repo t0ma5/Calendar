@@ -8,6 +8,12 @@ import calendar.app.data.Repeat
 import calendar.app.data.readIcs
 import calendar.app.data.writeIcs
 import java.io.IOException
+import java.time.DayOfWeek
+import java.time.DayOfWeek.FRIDAY
+import java.time.DayOfWeek.MONDAY
+import java.time.DayOfWeek.SUNDAY
+import java.time.DayOfWeek.THURSDAY
+import java.time.DayOfWeek.TUESDAY
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -39,6 +45,10 @@ class IcsTest {
             base.copy(uid = "e", start = time("2028-02-29T00:00"), end = time("2028-03-01T00:00"), allDay = true, repeat = Repeat.YEAR, reminder = Reminder.DAY, skipped = setOf(day("2029-02-28"))),
             base.copy(uid = "f", start = time("2027-01-31T00:00"), end = time("2027-01-31T00:00"), allDay = true, reminder = Reminder.START, until = null),
             base.copy(uid = "g", start = time("2027-01-31T23:59"), end = time("2027-01-31T23:59"), reminder = Reminder.DAY, name = ""),
+            // The start is a Sunday
+            base.copy(uid = "h", repeat = Repeat.WEEK, every = 2),
+            base.copy(uid = "i", repeat = Repeat.WEEK, every = 3, weekdays = setOf(SUNDAY, MONDAY, THURSDAY), skipped = setOf(day("2027-02-15"))),
+            base.copy(uid = "j", repeat = Repeat.WEEK, weekdays = setOf(SUNDAY, FRIDAY), until = day("2027-05-01")),
         )
         val text = write(*events)
         assertTrue(text.split("\r\n").all { it.toByteArray().size <= 75 })
@@ -99,11 +109,35 @@ class IcsTest {
         // Fossify writes the time in UTC: that is Sunday, on the phone it is Monday
         assertEquals(Repeat.WEEK to null, repeat("FREQ=WEEKLY;BYDAY=MO", "DTSTART:20270103T230000Z"))
         for (unknown in listOf(
-            "FREQ=WEEKLY;INTERVAL=2", "FREQ=WEEKLY;BYDAY=MO,TH", "FREQ=WEEKLY;BYDAY=TU", "FREQ=MONTHLY;BYDAY=1MO", "FREQ=MONTHLY;BYMONTHDAY=-1",
-            "FREQ=DAILY;BYDAY=MO", "FREQ=YEARLY;BYMONTH=2", "FREQ=HOURLY", "FREQ=DAILY;BYHOUR=9", "nonsense",
+            "FREQ=WEEKLY;INTERVAL=0", "FREQ=WEEKLY;INTERVAL=100", "FREQ=DAILY;INTERVAL=2", "FREQ=MONTHLY;INTERVAL=2", "FREQ=WEEKLY;BYDAY=TU", "FREQ=WEEKLY;BYDAY=TU,TH", "FREQ=WEEKLY;BYDAY=MO,XX", "FREQ=MONTHLY;BYDAY=1MO", "FREQ=MONTHLY;BYMONTHDAY=-1",
+            "FREQ=DAILY;BYDAY=TU", "FREQ=YEARLY;BYMONTH=2", "FREQ=HOURLY", "FREQ=DAILY;BYHOUR=9", "nonsense",
         )) assertEquals(unknown, Repeat.NEVER to null, repeat(unknown))
         // It is longer than a day
         assertEquals(Repeat.NEVER to null, repeat("FREQ=DAILY", "DTSTART:20270104T140000", "DTEND:20270106T140000"))
+    }
+
+    @Test
+    fun severalDaysOfTheWeek() {
+        fun repeat(rule: String, start: String = "DTSTART:20270104T140000", vararg more: String): Triple<Int, Set<DayOfWeek>, LocalDate?>? {
+            val event = one(start, "RRULE:$rule", *more).events.single().event
+            return if (event.repeat == Repeat.WEEK) Triple(event.every, event.weekdays, event.until) else null
+        }
+        val both = setOf(MONDAY, THURSDAY)
+        assertEquals(Triple(1, both, null), repeat("FREQ=WEEKLY;BYDAY=MO,TH"))
+        assertEquals(Triple(2, emptySet<DayOfWeek>(), null), repeat("FREQ=WEEKLY;INTERVAL=2;WKST=SU"))
+        // 4, 7, 18 and 21 January
+        assertEquals(Triple(2, both, day("2027-01-21")), repeat("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH;WKST=SU;COUNT=4"))
+        assertEquals(Triple(1, setOf(MONDAY, FRIDAY), null), repeat("FREQ=DAILY;BYDAY=MO,FR"))
+        // Which Sunday belongs to this Monday? Only without left out weeks it is the same.
+        assertEquals(null, repeat("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,SU;WKST=SU"))
+        assertEquals(Triple(1, setOf(MONDAY, SUNDAY), null), repeat("FREQ=WEEKLY;BYDAY=MO,SU;WKST=SU"))
+        assertEquals(Triple(2, setOf(MONDAY, SUNDAY), null), repeat("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,SU"))
+        // Monday evening in New York is Tuesday here
+        assertEquals(Triple(1, setOf(TUESDAY, FRIDAY), null), repeat("FREQ=WEEKLY;BYDAY=MO,TH", "DTSTART;TZID=America/New_York:20270104T200000"))
+        // Fossify: the time in UTC is on Sunday, the days are those of the phone
+        assertEquals(Triple(1, setOf(MONDAY, SUNDAY), null), repeat("FREQ=WEEKLY;BYDAY=SU,MO", "DTSTART:20270103T230000Z", "X-FOSSIFY-CATEGORY-COLOR:-1"))
+        // From Thursday on it would still go on when the next one begins
+        assertEquals(null, repeat("FREQ=WEEKLY;BYDAY=MO,TH,FR", "DTSTART:20270104T140000", "DTEND:20270106T140000"))
     }
 
     @Test
