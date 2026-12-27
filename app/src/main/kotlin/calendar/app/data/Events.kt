@@ -290,7 +290,8 @@ fun changeAll(event: Event, shown: Occurrence, edited: Event): Event {
             (event.skipped - short).mapNotNull { event.numberOf(it) }.map { new.startOf(it).toLocalDate() }.toSet()
         }
     }
-    return new.copy(skipped = skipped).tidy()
+    // It may come to a day that was deleted before. The one that was edited must not disappear.
+    return new.copy(skipped = skipped - now).tidy()
 }
 
 // Every month on the 31st, but not on the 28th of February or the 30th of April: that comes from files of other calendars.
