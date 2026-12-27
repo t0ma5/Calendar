@@ -136,6 +136,7 @@ class IcsTest {
         assertEquals(Triple(1, setOf(TUESDAY, FRIDAY), null), repeat("FREQ=WEEKLY;BYDAY=MO,TH", "DTSTART;TZID=America/New_York:20270104T200000"))
         // Fossify: the time in UTC is on Sunday, the days are those of the phone
         assertEquals(Triple(1, setOf(MONDAY, SUNDAY), null), repeat("FREQ=WEEKLY;BYDAY=SU,MO", "DTSTART:20270103T230000Z", "X-FOSSIFY-CATEGORY-COLOR:-1"))
+        assertEquals(Triple(2, setOf(MONDAY, DayOfWeek.WEDNESDAY), null), repeat("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE", "DTSTART:20270103T230000Z", "X-FOSSIFY-CATEGORY-COLOR:-1"))
         // From Thursday on it would still go on when the next one begins
         assertEquals(null, repeat("FREQ=WEEKLY;BYDAY=MO,TH,FR", "DTSTART:20270104T140000", "DTEND:20270106T140000"))
     }

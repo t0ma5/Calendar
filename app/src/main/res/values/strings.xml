@@ -86,6 +86,7 @@
     <string name="repeat_too_long">It must be over before it comes again</string>
     <string name="which_title">This event repeats</string>
     <string name="which_save">Save it for this day only, or for all days?</string>
+    <string name="which_save_one">Save it for this day only? The others can\'t move along to this day.</string>
     <string name="which_delete">Delete it on this day only, or on all days?</string>
     <string name="only_this">Only this one</string>
     <string name="all_of_them">All</string>

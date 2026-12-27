@@ -56,7 +56,15 @@ class MainActivity : ComponentActivity() {
         read(intent)
     }
 
-    private fun read(intent: Intent) {
+    // Other apps can send anything, also what Android itself fails to read
+    private fun read(intent: Intent) = try {
+        look(intent)
+    } catch (e: RuntimeException) {
+        Log.w("Calendar", "Can't read what the other app sent", e)
+        Unit
+    }
+
+    private fun look(intent: Intent) {
         // Opened again from the list of recent apps: that was done before
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         val id = intent.getLongExtra(EVENT, 0)

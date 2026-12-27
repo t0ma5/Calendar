@@ -8,6 +8,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.view.View
@@ -37,7 +38,8 @@ private const val HEAD = 60
 private const val ROW = 13
 private const val ROW_TEXT = 38
 
-private const val TEN_MINUTES = 10 * 60 * 1000L
+private const val MINUTE = 60 * 1000L
+private const val TEN_MINUTES = 10 * MINUTE
 
 // The colors of ui/Theme.kt
 private class Look(light: Boolean) {
@@ -68,9 +70,10 @@ class Widget(private val context: Context, private val store: Store, private val
         for (id in ids) manager.updateAppWidget(id, views(next.take(rows(manager.getAppWidgetOptions(id))), now.toLocalDate()))
     }
 
-    // How many fit. Upright: that is the greatest height Android tells.
+    // How many fit. Upright a widget has the greatest height Android tells, sideways the least.
     private fun rows(options: Bundle): Int {
-        val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+        val isSideways = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val height = options.getInt(if (isSideways) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
         if (height == 0) return MOST_ROWS
         return ((height - HEAD) / (ROW + ROW_TEXT * context.resources.configuration.fontScale)).toInt().coerceIn(1, MOST_ROWS)
     }
@@ -122,7 +125,8 @@ class Widget(private val context: Context, private val store: Store, private val
             alarms.cancel(intent)
             return
         }
-        val moment = at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        // When the clocks go back an hour comes twice, and this could be the first one, which is over
+        val moment = maxOf(at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(), System.currentTimeMillis() + MINUTE)
         try {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms()) {
                 alarms.setExact(AlarmManager.RTC, moment, intent)

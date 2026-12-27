@@ -41,10 +41,12 @@ import calendar.app.data.Repeat
 import calendar.app.data.Settings
 import calendar.app.data.Store
 import calendar.app.data.Words
+import calendar.app.data.canMoveAll
 import calendar.app.data.changeAll
 import calendar.app.data.nextHour
 import calendar.app.data.textOf
 import calendar.app.data.weekdaysOf
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlinx.coroutines.CancellationException
@@ -95,6 +97,8 @@ fun EventPage(hands: Hands, words: Words, page: Page, given: Event?, onClose: ()
     var typed by rememberSaveable(stateSaver = EventSaver) { mutableStateOf<Event?>(null) }
     // An old notification can ask for a day that isn't there any more, so this may be another one than that of the page
     var opened by rememberSaveable { mutableStateOf<LocalDate?>(null) }
+    // The day that was chosen for the start. Choosing days of the week can move the start, but not this.
+    var picked by rememberSaveable { mutableStateOf<LocalDate?>(null) }
     var ask by rememberSaveable { mutableStateOf<Ask?>(null) }
     // Saving was tried: what is wrong is shown now
     var isChecked by rememberSaveable { mutableStateOf(false) }
@@ -117,7 +121,10 @@ fun EventPage(hands: Hands, words: Words, page: Page, given: Event?, onClose: ()
         }
         before = start
         opened = start.start.toLocalDate()
-        if (!isBack) typed = start
+        if (!isBack) {
+            typed = start
+            picked = opened
+        }
     }
 
     val event = typed
@@ -192,7 +199,7 @@ fun EventPage(hands: Hands, words: Words, page: Page, given: Event?, onClose: ()
     }) {
         if (event != null) {
             Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Form(hands, words, event, { typed = it }, { ask = it }, nameProblem.takeIf { isChecked }, endProblem, repeatProblem, untilProblem)
+                Form(hands, words, event, { typed = it }, { typed = event.onDays(it, picked ?: event.start.toLocalDate()) }, { ask = it }, nameProblem.takeIf { isChecked }, endProblem, repeatProblem, untilProblem)
             }
         }
     }
@@ -206,6 +213,7 @@ fun EventPage(hands: Hands, words: Words, page: Page, given: Event?, onClose: ()
     // The end goes along, so the event stays as long as it is. As long as nobody chose other days of the week, they are
     // counted from those before: from Monday over Thursday to Friday is the same as from Monday to Friday.
     fun startAt(start: LocalDateTime) {
+        picked = start.toLocalDate()
         val isAsBefore = event.repeat == old.repeat && event.days == old.startingAt(event.start).days
         change(event.startingAt(start).copy(weekdays = (if (isAsBefore) old else event).startingAt(start).weekdays))
     }
@@ -245,14 +253,17 @@ fun EventPage(hands: Hands, words: Words, page: Page, given: Event?, onClose: ()
             ask = null
             onClose()
         })
-        Ask.SAVE_WHICH -> ActionBox(
-            stringResource(R.string.which_title), stringResource(R.string.which_save), { ask = null },
-            listOf(
-                cancel,
-                Action(stringResource(R.string.all_of_them)) { saveAll(event) },
-                Action(stringResource(R.string.only_this), strong = true) { if (whole != null) saveOne(event, whole, old.start.toLocalDate()) else saveAll(event) },
-            ),
-        )
+        Ask.SAVE_WHICH -> {
+            val canAll = whole == null || canMoveAll(whole, old.start.toLocalDate(), event)
+            ActionBox(
+                stringResource(R.string.which_title), stringResource(if (canAll) R.string.which_save else R.string.which_save_one), { ask = null },
+                listOfNotNull(
+                    cancel,
+                    if (canAll) Action(stringResource(R.string.all_of_them)) { saveAll(event) } else null,
+                    Action(stringResource(R.string.only_this), strong = true) { if (whole != null) saveOne(event, whole, old.start.toLocalDate()) else saveAll(event) },
+                ),
+            )
+        }
         Ask.STOP -> Question(
             stringResource(R.string.stop_title), stringResource(R.string.stop_text, words.shortDay(event.start.toLocalDate())), stringResource(R.string.stop),
             { ask = null }, { saveAll(event) }, danger = true,
@@ -262,7 +273,7 @@ fun EventPage(hands: Hands, words: Words, page: Page, given: Event?, onClose: ()
 
 @Composable
 private fun Form(
-    hands: Hands, words: Words, event: Event, onChange: (Event) -> Unit, onAsk: (Ask) -> Unit,
+    hands: Hands, words: Words, event: Event, onChange: (Event) -> Unit, onDays: (Set<DayOfWeek>) -> Unit, onAsk: (Ask) -> Unit,
     nameProblem: String?, endProblem: String?, repeatProblem: String?, untilProblem: String?,
 ) {
     val sentences = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done)
@@ -279,7 +290,7 @@ private fun Form(
             if (!event.allDay) TimeField(words.time(event.end), stringResource(R.string.end_time)) { onAsk(Ask.END_TIME) }
         }
         ChooseField(words.repeat(event.repeat, event.every), stringResource(R.string.repeat), side, problem = repeatProblem) { onAsk(Ask.REPEAT) }
-        if (event.repeat == Repeat.WEEK) DaysField(event.days, hands.app.settings.firstDay, words, side) { onChange(event.onDays(it)) }
+        if (event.repeat == Repeat.WEEK) DaysField(event.days, hands.app.settings.firstDay, words, side, onDays)
         if (event.repeat != Repeat.NEVER) {
             ChooseField(event.until?.let { words.fullDay(it) } ?: stringResource(R.string.for_ever), stringResource(R.string.repeat_until), side, problem = untilProblem) { onAsk(Ask.UNTIL) }
         }

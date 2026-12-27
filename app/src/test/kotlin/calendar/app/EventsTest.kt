@@ -6,6 +6,7 @@ import calendar.app.data.Occurrence
 import calendar.app.data.Reminder
 import calendar.app.data.Repeat
 import calendar.app.data.Stored
+import calendar.app.data.canMoveAll
 import calendar.app.data.changeAll
 import calendar.app.data.daysOf
 import calendar.app.data.dueRings
@@ -277,6 +278,9 @@ class EventsTest {
         assertEquals(day("2027-01-04"), new.copy(id = 1).onDays(setOf(MONDAY)).start.toLocalDate())
         assertEquals(setOf(MONDAY, THURSDAY), new.onDays(setOf(MONDAY, THURSDAY)).weekdays)
         assertEquals(new, new.onDays(emptySet()))
+        // Turned off and on again
+        val opened = day("2027-01-07")
+        assertEquals(new.start, new.onDays(setOf(MONDAY), opened).onDays(setOf(MONDAY, THURSDAY), opened).start)
         val both = weekly("2027-01-04", 1, MONDAY, THURSDAY)
         assertEquals(setOf(TUESDAY, THURSDAY), both.startingAt(time("2027-01-05T10:00")).weekdays)
         assertEquals(both.weekdays, both.startingAt(time("2027-01-07T10:00")).weekdays)
@@ -308,6 +312,27 @@ class EventsTest {
         assertEquals(listOf("2027-01-14", "2027-01-25"), days(second, "2027-01-01", 2))
         // A week later
         assertEquals(day("2027-01-11"), change("2027-01-21") { it.startingAt(time("2027-01-28T10:00")) }.start.toLocalDate())
+    }
+
+    @Test
+    fun othersCantMoveAlong() {
+        val second = weekly("2027-01-04", 2, MONDAY, THURSDAY)
+        fun can(event: Event, shown: String, to: String) = canMoveAll(event, day(shown), event.copy(start = time("${shown}T10:00")).startingAt(time("${to}T10:00")))
+        // Another day of the same week, and all of them two weeks or one week later
+        assertTrue(can(second, "2027-01-18", "2027-01-19"))
+        assertTrue(can(second, "2027-01-18", "2027-02-01"))
+        assertTrue(can(second, "2027-01-18", "2027-01-25"))
+        assertTrue(can(second, "2027-01-18", "2027-01-18"))
+        // The Sunday before is in a week that is left out, and so is the Tuesday after
+        assertFalse(can(second, "2027-01-18", "2027-01-17"))
+        assertFalse(can(second, "2027-01-18", "2027-01-26"))
+        assertFalse(can(weekly("2027-01-07", 2, THURSDAY, SUNDAY), "2027-01-10", "2027-01-11"))
+        // It is on Mondays already
+        val both = weekly("2027-01-04", 1, MONDAY, THURSDAY)
+        assertFalse(can(both, "2027-01-21", "2027-01-25"))
+        assertTrue(can(both, "2027-01-21", "2027-01-17"))
+        // With only one day all can always move
+        assertTrue(can(weekly("2027-01-04", 2), "2027-01-18", "2027-01-17"))
     }
 
     // It is as it was on the day that was edited, not on the day it began long ago

@@ -18,6 +18,8 @@ above all whether reminders come on time.
 - Calendars (Work, Family) are told apart by a small color square.
 - Backup in the settings.
 - 24-hour time everywhere, whatever the phone is set to.
+- On 28 December added: several days of the week and every 2 weeks, a page that only shows an event, "Add to calendar" from other
+  apps, "In 10 minutes" on a reminder, and a widget.
 - The events in the week view stay smaller than the 48 dp of the design: seven days don't fit a phone otherwise.
 
 Taken over from Contacts and Messages, not asked again: new code in Kotlin and Compose instead of a fork, the name of the package,
@@ -25,8 +27,8 @@ Android 11 and up, AGPL-3.0, tests on GitHub.
 
 ## What it can't do
 
-- **Repeat in complicated ways.** No "every second week", "Monday and Thursday" or "last Friday of the month".
-- **Remind you twice** of the same event, or ring until you answer. A reminder is one notification.
+- **Repeat in complicated ways.** No "every second day" or "last Friday of the month".
+- **Remind you twice** of the same event, or ring until you answer. A reminder is one notification, which can be put off by 10 minutes.
 - **Show events of Google, Outlook or other apps**, and they can't see the ones here.
 - **Keep events after it is removed.** Removing the app deletes them, unless there is a backup.
 
@@ -37,6 +39,7 @@ Android 11 and up, AGPL-3.0, tests on GitHub.
 3. **Week and calendars**: the week view, calendars with name and color, search.
 4. **Backup**: back up, restore and automatic backup in the settings, light theme.
 5. **Release**: icon, README with pictures, first signed APK for others.
+6. **More**: days of the week, a page to look at, events from other apps, reminders again in 10 minutes, a widget.
 
 Try it on a real phone after step 2: whether reminders come on time can't be seen in tests. Don't rely on it alone before step 4.
 
@@ -45,10 +48,12 @@ Try it on a real phone after step 2: whether reminders come on time can't be see
 | Page | What is there |
 |---|---|
 | Month | Title row with "December 2026", search, plus and menu. Tabs: Month, Week. The grid, at most three color squares under a day. Below it the events of the chosen day. Swipe for the next month, a tap on the title chooses a date |
-| Week | Seven days, all-day events at the top, hours below, a line for now. Events have a thin border and their color square. On a narrow phone names are cut, a tap opens the event |
-| Event | Name, all day, start, end, repeat (and until when), reminder, calendar, place, note. Name and time first. What was typed stays if the app is closed |
+| Week | Seven days, all-day events at the top, hours below, a line for now. Events have a thin border and their color square. On a narrow phone names are cut, a tap shows the event |
+| Event | Only to look at: name, when, repeat, reminder, calendar, place, note. What is not set is left out. Edit and delete at the top |
+| Edit event | Name, all day, start, end, repeat (and until when), reminder, calendar, place, note. Name and time first. What was typed stays if the app is closed |
 | Calendars | Name and color, show or hide, add, rename, delete. Events of a hidden calendar still remind you |
 | Search | In the place of the title row: name, place and note. What was found is bright, the words around it are quiet. If it is only in the note, that piece of the note is shown. Hidden calendars are left out |
+| Widget | The day, a plus, and what comes next, as many as fit. A tap shows the event. Dark or light like the app |
 | Settings | Week starts on, reminder for new events, notifications (opens Android's page), light theme, automatic backup, back up, restore, licences, check for updates (opens the browser), source |
 
 Main menu: Today, Calendars, Settings. Plus opens a new event on the chosen day, at the next full hour, one hour long.
@@ -59,11 +64,13 @@ Today has a border in the text color, the chosen day the 2 dp line under it, so 
 **Time is what the clock says.** An event at 14:00 is saved as 14:00, without a zone. It stays at 14:00 when you travel or the clocks
 change. An end before the start can't be saved. An event that ends at midnight isn't shown on the next day.
 
-**Repeats** are every day, week, month or year, for ever or until a date. The event is saved once, and the days are worked out when
+**Repeats** are every day, week, 2 weeks, month or year, for ever or until a date. By weeks it can be on several days, and the day it
+begins on is always one of them. With "every 2 weeks" weeks begin on Monday, whatever the calendar shows. Files can have up to 99 weeks. The event is saved once, and the days are worked out when
 they are shown. An event on the 31st comes on the last day of shorter months, one on 29 February on the 28th in other years. Editing or
 deleting asks "Only this one" or "All". "Only this one" leaves out that day, and an edited one becomes an event of its own.
 
 **Reminders** are none, at the start, or 10 minutes, 1 hour or 1 day before. For all-day events: at 9:00 on the day or the day before.
+"In 10 minutes" in the notification puts it off, as often as you like, until the event is changed or over.
 The app sets one exact alarm, for the next reminder only, and sets it again when that one has rung, an event changes, the phone restarts,
 the clock or time zone changes, or the app is updated. A reminder missed while the phone was off comes when it is on again, if the event
 isn't over. Android is asked for notifications when the first reminder is set. If the answer is no, the event is saved anyway and a notice says
@@ -71,6 +78,13 @@ that reminders are off. Some phones stop apps in the background to save battery:
 
 **The database** is Android's own SQLite with three tables: `calendars`, `events` and `skipped` (days left out of a repeat). No Room: three
 small tables don't need it, and the other apps don't have it either. One calendar, "My calendar", is there from the start and the last one can't be deleted.
+
+The first version of the database, up to 0.1.6, had no days of the week. It is changed when the app starts, and the events stay.
+
+**The widget** is made of Android's own parts, without a library. It is drawn again when an event changes, when one is over and at midnight,
+with an alarm that doesn't wake the phone.
+
+**Events from other apps** ("Add to calendar") only fill in the page. Whatever is sent is checked, and what makes no sense is left out.
 
 **Deleting an event** happens at once, with "Undo" for 5 seconds. Deleting a calendar with events asks first and says how many go with it.
 
@@ -104,6 +118,4 @@ works from Android 12 on, if the maker of the phone supports it.
 
 ## Left for later, only if missed
 
-- More repeats: every second week, several days of the week.
-- "Remind me again in 10 minutes" in the notification.
-- A widget, birthdays from contacts, a year view.
+- Birthdays from contacts, a year view.

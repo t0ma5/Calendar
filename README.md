@@ -15,15 +15,23 @@ The real app with made-up events.
     <td align="center"><img src="docs/pictures/month.png" width="200" alt="Month"><br><sub>Month</sub></td>
     <td align="center"><img src="docs/pictures/week.png" width="200" alt="Week"><br><sub>Week</sub></td>
     <td align="center"><img src="docs/pictures/event.png" width="200" alt="An event"><br><sub>An event</sub></td>
+    <td align="center"><img src="docs/pictures/edit.png" width="200" alt="Changing it"><br><sub>Changing it</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/pictures/search.png" width="200" alt="Search"><br><sub>Search</sub></td>
     <td align="center"><img src="docs/pictures/light.png" width="200" alt="Light theme"><br><sub>Light theme</sub></td>
+    <td align="center"><img src="docs/pictures/widget.png" width="200" alt="Widget"><br><sub>Widget</sub></td>
   </tr>
 </table>
 
 ## What it does
 
 - **Month** with the events of the chosen day, and **week** with its hours. Dark and light.
-- **Repeats**: every day, week, month or year, for ever or until a date. Change or delete one day or all.
-- **One reminder** for each event, also after a restart of the phone.
+- **Repeats**: every day, week, 2 weeks, month or year, for ever or until a date. By weeks also on several days, such as Monday and Thursday. Change or delete one day or all.
+- **One reminder** for each event, also after a restart of the phone. "In 10 minutes" in the notification brings it back later.
+- **A page for each event** that only shows it, so nothing is changed by accident. Edit and delete are at the top.
+- **Widget** for the home screen with what comes next. Hidden calendars are left out.
+- **Add to calendar** in other apps opens a new event here, already filled in. Nothing is saved before you say so.
 - **Calendars** such as Work and Family, each with a color. Hide the ones you don't need now.
 - **Search** in names, places and notes.
 - **Delete with undo** for 5 seconds.
@@ -33,7 +41,7 @@ The real app with made-up events.
 ## What it doesn't do
 
 - Show events of Google, Outlook or other apps. The events are only in this app.
-- Repeat every second week, on several days of the week, or on the last Friday of a month.
+- Repeat every second day or month, or on the last Friday of a month.
 - Time zones: 14:00 stays 14:00 when you travel.
 
 Removing the app deletes the events. Make a backup first.

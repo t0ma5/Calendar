@@ -134,9 +134,9 @@ data class Event(
 
     // It comes on these days of the week. If the day it begins on is not among them, it begins on another one: a new event
     // later, one that is there already in the same week, so the others don't move.
-    fun onDays(chosen: Set<DayOfWeek>): Event {
+    // now: the day that was chosen for it, so it is back there when its day of the week is turned off and on again.
+    fun onDays(chosen: Set<DayOfWeek>, now: LocalDate = start.toLocalDate()): Event {
         if (chosen.isEmpty()) return this
-        val now = start.toLocalDate()
         val day = when {
             now.dayOfWeek in chosen -> now
             id == 0L -> (1L..WEEK_DAYS).map { now.plusDays(it) }.first { it.dayOfWeek in chosen }
@@ -292,6 +292,14 @@ fun changeAll(event: Event, shown: Occurrence, edited: Event): Event {
     }
     // It may come to a day that was deleted before. The one that was edited must not disappear.
     return new.copy(skipped = skipped - now).tidy()
+}
+
+// Can all move along when this one goes to another day? Not if it goes to another day of the week on which the event is
+// already, and not if some weeks are left out and it goes to one of those: the other days stay in their weeks.
+fun canMoveAll(event: Event, shown: LocalDate, edited: Event): Boolean {
+    val now = edited.start.toLocalDate()
+    if (event.repeat != Repeat.WEEK || event.days.size == 1 || ChronoUnit.DAYS.between(shown, now) % WEEK_DAYS == 0L) return true
+    return now.dayOfWeek !in event.days && weeksBetween(shown, now) % event.every == 0L
 }
 
 // Every month on the 31st, but not on the 28th of February or the 30th of April: that comes from files of other calendars.

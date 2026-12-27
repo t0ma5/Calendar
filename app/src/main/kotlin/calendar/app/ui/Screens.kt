@@ -10,6 +10,7 @@ import android.os.Build
 import android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS
 import android.provider.Settings.EXTRA_APP_PACKAGE
 import android.util.Log
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
@@ -235,7 +236,14 @@ fun Screens(app: CalendarApp, file: Uri?, onFileTaken: () -> Unit, wanted: Wante
         }
     }
 
+    val activity = LocalActivity.current
+    // An event from another app is saved or left: back to that app, if this page was opened inside of it
+    fun goBack(from: Page) {
+        if (from.given != 0L && activity?.isTaskRoot == false) activity.finish()
+    }
+
     fun close() {
+        goBack(pages.last())
         if (pages.size > 1) pages = pages.dropLast(1)
     }
 
@@ -256,6 +264,7 @@ fun Screens(app: CalendarApp, file: Uri?, onFileTaken: () -> Unit, wanted: Wante
                 Kinds.MAIN -> MainPage(hands, words, now, day, { day = it.coerceIn(FirstDay, LastDay) }, isWeek, { isWeek = it }) { pages = pages + it }
                 Kinds.SHOW -> ShowPage(hands, words, page, ::close) { pages = pages + Page(Kinds.EVENT, page.id, it) }
                 Kinds.EVENT -> EventPage(hands, words, page, given[page.given], ::close) { id, on ->
+                    goBack(page)
                     day = on.coerceIn(FirstDay, LastDay)
                     // Saving can take a moment, and another page may be on top by now. The page below shows it as it is now:
                     // on another day, or as an event of its own.

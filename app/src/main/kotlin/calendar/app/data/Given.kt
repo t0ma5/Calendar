@@ -34,10 +34,13 @@ fun given(name: String, place: String, note: String, begin: Long?, end: Long?, a
         first = begin?.let { time(it).truncatedTo(ChronoUnit.MINUTES) }?.takeIf { isKnown(it.toLocalDate()) } ?: nextHour(now.toLocalDate(), now)
         last = end?.let { time(it).truncatedTo(ChronoUnit.MINUTES) }?.takeIf { isKnown(it.toLocalDate()) && it >= first } ?: first.plusHours(1)
     }
-    val event = Event(name = oneLine(name), place = oneLine(place), note = note.trim().take(MOST_NOTE), start = first, end = last, allDay = allDay)
+    val event = Event(name = oneLine(name), place = oneLine(place), note = note.trim().take(MOST_GIVEN), start = first, end = last, allDay = allDay)
     if (rule.isBlank()) return Given(event, false)
     val repeating = withRule(event, rule, here)
     return Given(repeating ?: event, repeating == null)
 }
+
+// Android keeps what is typed when it stops the app, but not much, and other apps can open several such pages
+private const val MOST_GIVEN = 10_000
 
 private fun oneLine(text: String) = text.replace('\n', ' ').replace('\r', ' ').trim().take(MOST_NAME)

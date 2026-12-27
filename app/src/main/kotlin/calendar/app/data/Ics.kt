@@ -314,16 +314,17 @@ private fun repeating(event: Event, text: String, day: LocalDateTime, here: Zone
     // In the time of this phone it can be the day before or after
     val shift = ChronoUnit.DAYS.between(day.toLocalDate(), event.start.toLocalDate())
     val listed = weekday?.split(',')?.map { name -> DayOfWeek.entries.firstOrNull { code(it) == name.trim() } ?: return null }?.toSet()
+    // Are the days those of the file, or already those of this phone?
+    val isInFile = listed != null && day.dayOfWeek in listed && !(isFossify && event.start.dayOfWeek in listed)
     // null: it doesn't begin on one of its days
     val days = when {
         listed == null -> setOf(event.start.dayOfWeek)
-        isFossify && event.start.dayOfWeek in listed -> listed
-        day.dayOfWeek in listed -> listed.map { it.plus(shift) }.toSet()
+        isInFile -> listed.map { it.plus(shift) }.toSet()
         event.start.dayOfWeek in listed -> listed
         else -> null
     }
     // Here weeks begin on Monday. That is the same if no day would come into another week.
-    val weekStart = (DayOfWeek.entries.firstOrNull { code(it) == parts["WKST"] } ?: DayOfWeek.MONDAY).plus(shift)
+    val weekStart = (DayOfWeek.entries.firstOrNull { code(it) == parts["WKST"] } ?: DayOfWeek.MONDAY).plus(if (isInFile) shift else 0)
     val isWeekly = days != null && (every == 1 || days.all { it < weekStart } || days.all { it >= weekStart })
     val number = if (monthDay == event.start.dayOfMonth.toString()) event.start.dayOfMonth else day.dayOfMonth
     val isMonthDay = when {

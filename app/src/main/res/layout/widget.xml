@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Colors are set in Widget.kt, these are for the moment before and for the preview -->
+<!-- Colors are set in Widget.kt, these are for the moment before. The font is that of the phone: home screens load no other. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget"
     android:layout_width="match_parent"
@@ -22,7 +22,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:ellipsize="end"
-            android:fontFamily="@font/montserrat_medium"
+            android:fontFamily="sans-serif-medium"
             android:letterSpacing="0.1"
             android:maxLines="1"
             android:text="@string/app_name"
@@ -42,13 +42,14 @@
         android:id="@+id/widget_empty"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:fontFamily="@font/montserrat_regular"
+        android:fontFamily="sans-serif"
         android:paddingStart="16dp"
         android:paddingTop="8dp"
         android:paddingEnd="16dp"
         android:text="@string/widget_empty"
         android:textColor="@color/widget_quiet"
-        android:textSize="13sp" />
+        android:textSize="13sp"
+        android:visibility="gone" />
 
     <LinearLayout
         android:id="@+id/widget_rows"
