@@ -67,7 +67,7 @@ change. An end before the start can't be saved. An event that ends at midnight i
 **Repeats** are every day, week, 2 weeks, month or year, for ever or until a date. By weeks it can be on several days, and the day it
 begins on is always one of them. With "every 2 weeks" weeks begin on Monday, whatever the calendar shows. Files can have up to 99 weeks. The event is saved once, and the days are worked out when
 they are shown. An event on the 31st comes on the last day of shorter months, one on 29 February on the 28th in other years. Editing or
-deleting asks "Only this one" or "All". "Only this one" leaves out that day, and an edited one becomes an event of its own.
+deleting asks "Only this one" or "All". If the other days can't move along, for example into a week that is left out, there is only "Only this one". "Only this one" leaves out that day, and an edited one becomes an event of its own.
 
 **Reminders** are none, at the start, or 10 minutes, 1 hour or 1 day before. For all-day events: at 9:00 on the day or the day before.
 "In 10 minutes" in the notification puts it off, as often as you like, until the event is changed or over.
@@ -82,7 +82,7 @@ small tables don't need it, and the other apps don't have it either. One calenda
 The first version of the database, up to 0.1.6, had no days of the week. It is changed when the app starts, and the events stay.
 
 **The widget** is made of Android's own parts, without a library. It is drawn again when an event changes, when one is over and at midnight,
-with an alarm that doesn't wake the phone.
+with an alarm that doesn't wake the phone. Its font is that of the phone: home screens don't load Montserrat.
 
 **Events from other apps** ("Add to calendar") only fill in the page. Whatever is sent is checked, and what makes no sense is left out.
 

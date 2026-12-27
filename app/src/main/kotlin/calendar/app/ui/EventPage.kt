@@ -213,7 +213,7 @@ fun EventPage(hands: Hands, words: Words, page: Page, given: Event?, onClose: ()
     // The end goes along, so the event stays as long as it is. As long as nobody chose other days of the week, they are
     // counted from those before: from Monday over Thursday to Friday is the same as from Monday to Friday.
     fun startAt(start: LocalDateTime) {
-        picked = start.toLocalDate()
+        if (start.toLocalDate() != event.start.toLocalDate()) picked = start.toLocalDate()
         val isAsBefore = event.repeat == old.repeat && event.days == old.startingAt(event.start).days
         change(event.startingAt(start).copy(weekdays = (if (isAsBefore) old else event).startingAt(start).weekdays))
     }
