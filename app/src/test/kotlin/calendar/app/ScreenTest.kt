@@ -75,7 +75,7 @@ class ScreenTest {
     private fun edit() {
         waitFor { hasLabel("Edit") }
         press("Edit")
-        waitFor { isThere("Edit event") && isThere("Starts") }
+        waitFor { isThere("Edit event") && isThere("Name") }
     }
 
     private fun ready() = waitFor { app.store.calendars != null }

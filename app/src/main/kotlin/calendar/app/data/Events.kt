@@ -259,8 +259,9 @@ fun changeAll(event: Event, shown: Occurrence, edited: Event): Event {
     val isSame = edited.repeat == event.repeat
 
     // Where a day of an event goes that repeats by weeks. From Monday to Tuesday only the Mondays move, a week later all do.
-    fun moved(day: LocalDate) =
-        if (shift % WEEK_DAYS == 0L || (day.dayOfWeek == shown.day.dayOfWeek && day.dayOfWeek !in edited.days)) day.plusDays(shift) else day
+    // If it was on Tuesdays before, too, the Mondays are not moved but gone.
+    val isMoved = shown.day.dayOfWeek !in edited.days && now.dayOfWeek !in event.days
+    fun moved(day: LocalDate) = if (shift % WEEK_DAYS == 0L || (isMoved && day.dayOfWeek == shown.day.dayOfWeek)) day.plusDays(shift) else day
 
     val begin = when {
         edited.repeat == Repeat.WEEK -> {
