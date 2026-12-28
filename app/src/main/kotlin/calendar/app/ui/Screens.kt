@@ -3,6 +3,8 @@ package calendar.app.ui
 
 import android.Manifest.permission.POST_NOTIFICATIONS
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -41,6 +43,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import calendar.app.CalendarApp
+import calendar.app.MainActivity
 import calendar.app.R
 import calendar.app.data.BackupResult
 import calendar.app.data.Event
@@ -48,8 +51,12 @@ import calendar.app.data.FirstDay
 import calendar.app.data.Found
 import calendar.app.data.ICS
 import calendar.app.data.LastDay
+import calendar.app.data.Link
+import calendar.app.data.LinkKind
+import calendar.app.data.Occurrence
 import calendar.app.data.Reminder
 import calendar.app.data.Words
+import calendar.app.data.shared
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -60,21 +67,21 @@ import kotlinx.coroutines.launch
 enum class Kinds { MAIN, SHOW, EVENT, CALENDARS, SETTINGS }
 
 // SHOW: an event to look at. EVENT: to change it, id 0 is a new one on this day, time null = at the next full hour.
-// given: a number for each event that another app wants to add
-data class Page(val kind: Kinds, val id: Long = 0, val day: LocalDate? = null, val time: LocalTime? = null, val given: Long = 0) {
-    val key get() = "$kind $id $day $time $given"
+// given: a number for each event that another app wants to add. from: the event that the new one is a copy of.
+data class Page(val kind: Kinds, val id: Long = 0, val day: LocalDate? = null, val time: LocalTime? = null, val given: Long = 0, val from: Long = 0) {
+    val key get() = "$kind $id $day $time $given $from"
 }
 
 // A page that something outside asks for. new: what is filled in already.
 class Wanted(val page: Page, val new: Event? = null)
 
-private const val PARTS = 5
+private const val PARTS = 6
 
 private val PagesSaver = listSaver<List<Page>, String>(
-    { pages -> pages.flatMap { listOf(it.kind.name, it.id.toString(), it.day?.toString().orEmpty(), it.time?.toString().orEmpty(), it.given.toString()) } },
+    { pages -> pages.flatMap { listOf(it.kind.name, it.id.toString(), it.day?.toString().orEmpty(), it.time?.toString().orEmpty(), it.given.toString(), it.from.toString()) } },
     { texts ->
-        texts.chunked(PARTS).map { (kind, id, day, time, given) ->
-            Page(Kinds.valueOf(kind), id.toLong(), day.ifEmpty { null }?.let { LocalDate.parse(it) }, time.ifEmpty { null }?.let { LocalTime.parse(it) }, given.toLong())
+        texts.chunked(PARTS).map { one ->
+            Page(Kinds.valueOf(one[0]), one[1].toLong(), one[2].ifEmpty { null }?.let { LocalDate.parse(it) }, one[3].ifEmpty { null }?.let { LocalTime.parse(it) }, one[4].toLong(), one[5].toLong())
         }
     },
 )
@@ -101,7 +108,35 @@ class Hands(
     }
 
     // In the browser. A phone without one at least tells the address.
-    fun browse(address: String) = start(Intent(Intent.ACTION_VIEW, address.toUri()), context.getString(R.string.no_browser, address.removePrefix("https://")))
+    fun browse(address: String) = start(Intent(Intent.ACTION_VIEW, address.toUri()).addCategory(Intent.CATEGORY_BROWSABLE), context.getString(R.string.no_browser, address.removePrefix("https://")))
+
+    // The other app does the rest: a number is only typed in, not called
+    fun open(link: Link) = when (link.kind) {
+        LinkKind.WEB -> browse(link.target)
+        LinkKind.MAIL -> start(Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto", link.target, null)), context.getString(R.string.no_app))
+        LinkKind.PHONE -> start(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", link.target, null)), context.getString(R.string.no_app))
+        LinkKind.MAP -> start(Intent(Intent.ACTION_VIEW, ("geo:0,0?q=" + Uri.encode(link.target)).toUri()), context.getString(R.string.no_app))
+    }
+
+    // As an .ics file, for the app that is chosen next
+    fun share(one: Occurrence, all: Boolean) {
+        app.scope.launch {
+            try {
+                val uri = app.files.toShare(shared(one, all))
+                val send = Intent(Intent.ACTION_SEND).setType(ICS).putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_SUBJECT, one.event.name)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                send.clipData = ClipData.newRawUri(null, uri)
+                // This app can take such files too, but not from itself
+                val me = arrayOf(ComponentName(context, MainActivity::class.java))
+                start(Intent.createChooser(send, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, me), context.getString(R.string.no_app))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("Calendar", "Not shared", e)
+                messages.show(context.getString(R.string.not_shared))
+            }
+        }
+    }
 
     fun openNotificationSettings() = start(Intent(ACTION_APP_NOTIFICATION_SETTINGS).putExtra(EXTRA_APP_PACKAGE, context.packageName), context.getString(R.string.no_app))
 
@@ -262,13 +297,14 @@ fun Screens(app: CalendarApp, file: Uri?, onFileTaken: () -> Unit, wanted: Wante
         holder.SaveableStateProvider(page.key) {
             when (page.kind) {
                 Kinds.MAIN -> MainPage(hands, words, now, day, { day = it.coerceIn(FirstDay, LastDay) }, isWeek, { isWeek = it }) { pages = pages + it }
-                Kinds.SHOW -> ShowPage(hands, words, page, ::close) { pages = pages + Page(Kinds.EVENT, page.id, it) }
+                Kinds.SHOW -> ShowPage(hands, words, page, ::close, { pages = pages + Page(Kinds.EVENT, day = it, from = page.id) }) { pages = pages + Page(Kinds.EVENT, page.id, it) }
                 Kinds.EVENT -> EventPage(hands, words, page, given[page.given], ::close) { id, on ->
                     goBack(page)
                     day = on.coerceIn(FirstDay, LastDay)
                     // Saving can take a moment, and another page may be on top by now. The page below shows it as it is now:
-                    // on another day, or as an event of its own.
-                    pages = pages.filterNot { it == page }.map { if (it.kind == Kinds.SHOW && it.id == page.id) Page(Kinds.SHOW, id, on) else it }.distinct()
+                    // on another day, or as an event of its own. After a copy it shows that.
+                    val below = if (page.from != 0L) page.from else page.id
+                    pages = pages.filterNot { it == page }.map { if (it.kind == Kinds.SHOW && it.id == below) Page(Kinds.SHOW, id, on) else it }.distinct()
                 }
                 Kinds.CALENDARS -> CalendarsPage(hands, ::close)
                 Kinds.SETTINGS -> SettingsPage(hands, words, ::close)

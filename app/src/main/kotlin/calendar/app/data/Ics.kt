@@ -62,11 +62,11 @@ private fun writeEvent(out: Appendable, event: Event, calendar: EventCalendar?) 
         out.put("CATEGORIES:" + escape(calendar.name))
         out.put("$COLOR:${calendar.color}")
     }
-    event.reminder.minutes?.let { minutes ->
+    for (reminder in event.reminders) {
         out.put("BEGIN:VALARM")
         out.put("ACTION:DISPLAY")
         out.put("DESCRIPTION:" + escape(event.name.ifEmpty { "Reminder" }))
-        out.put("TRIGGER:" + if (event.allDay) (if (event.reminder == Reminder.DAY) "-PT15H" else "PT9H") else if (minutes == 0L) "PT0M" else "-PT${minutes}M")
+        out.put("TRIGGER:" + if (event.allDay) (if (reminder == Reminder.DAY) "-PT15H" else "PT9H") else if (reminder == Reminder.START) "PT0M" else "-PT${reminder.minutes}M")
         out.put("END:VALARM")
     }
     out.put("END:VEVENT")
@@ -273,22 +273,34 @@ private fun event(block: Block, here: ZoneId): ReadEvent {
     }
 
     val minutes = ChronoUnit.MINUTES.between(event.start, if (allDay) event.end.plusDays(1) else event.end)
-    val leads = block.alarms.mapNotNull { lead(it, from, minutes, here) }
-    val first = leads.maxOrNull()
-    val reminder = when {
-        first == null -> Reminder.NEVER
-        // Counted from midnight: 9:00 on the day is 9 hours after it
-        allDay -> if (first <= 0) Reminder.START else Reminder.DAY
-        else -> Reminder.entries.filter { it.minutes != null }.minBy { abs(it.minutes!! - first) }
-    }
-    val isSame = when {
-        block.alarms.isEmpty() -> true
-        block.alarms.size > 1 || first == null -> false
-        allDay -> first == if (reminder == Reminder.START) -9 * 60L else 15 * 60L
-        else -> first == reminder.minutes
-    }
-    return ReadEvent(event.copy(reminder = reminder), isOnce, !isSame)
+    val leads = block.alarms.map { lead(it, from, minutes, here) }
+    val nearest = leads.filterNotNull().map { nearest(it, allDay) }.distinct().sortedByDescending { it.minutes }
+    val isSame = nearest.size <= 2 && leads.all { it != null && it == lead(nearest(it, allDay), allDay) }
+    // Of more than two the first and the last one
+    val second = if (nearest.size > 1) nearest.last() else Reminder.NEVER
+    return ReadEvent(event.copy(reminder = nearest.firstOrNull() ?: Reminder.NEVER, second = second), isOnce, !isSame)
 }
+
+// How many minutes before the start it is. For a whole day that is midnight: 9:00 on the day is 9 hours after it.
+private fun lead(reminder: Reminder, allDay: Boolean): Long? = if (!allDay) reminder.minutes else if (reminder == Reminder.START) -9 * 60L else 15 * 60L
+
+private fun nearest(lead: Long, allDay: Boolean): Reminder = when {
+    allDay -> if (lead <= 0) Reminder.START else Reminder.DAY
+    else -> Reminder.entries.filter { it.minutes != null }.minBy { abs(it.minutes!! - lead) }
+}
+
+// ---- Sharing ----
+
+// For somebody else: without the calendar and the reminders, which are only for me. all: all days of an event that repeats.
+fun shared(one: Occurrence, all: Boolean): Event {
+    val event = one.event
+    // If that one has the whole event already, this day takes the place of the one in there
+    val what = if (all || event.repeat == Repeat.NEVER) event else one.alone().copy(uid = partUid(event.uid, one.day), saved = event.saved)
+    return what.copy(reminder = Reminder.NEVER, second = Reminder.NEVER)
+}
+
+// The name of the event, without what can't be in the name of a file
+fun fileName(name: String): String = name.replace(Regex("[^\\p{L}\\p{M}\\p{N}_-]+"), " ").trim().take(40).trim().ifEmpty { "event" } + ".ics"
 
 // A rule that another app gave without a file, for an event with the time of this phone. null: this app has no such repeat.
 fun withRule(event: Event, rule: String, here: ZoneId): Event? = try {

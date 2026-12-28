@@ -51,6 +51,7 @@ const val MOST_NOTE = 100_000
 // start, end: an event of whole days has them at 0:00 of the first and of the last day.
 // until: the last day on which it may begin again. skipped: the days on which it would begin, but doesn't.
 // every, weekdays: only for weeks. "Every 2 weeks on Monday and Thursday" is 2 and both days. No weekdays: that of the start.
+// reminder, second: with two of them the one that rings first is the first, see "tidy".
 // saved: when it was typed or restored, in milliseconds. It never reminds of what was over by then.
 data class Event(
     val id: Long = 0,
@@ -69,7 +70,12 @@ data class Event(
     val saved: Long = 0,
     val every: Int = 1,
     val weekdays: Set<DayOfWeek> = emptySet(),
+    val second: Reminder = Reminder.NEVER,
 ) {
+    // Those that ring, the first one first
+    val reminders: List<Reminder>
+        get() = listOf(reminder, second).map { it.fitting(allDay) }.filter { it != Reminder.NEVER }.distinct().sortedByDescending { it.minutes }
+
     // The days of the week on which it comes, from Monday on. Empty if it doesn't repeat by weeks.
     val days: List<DayOfWeek> = if (repeat == Repeat.WEEK) (weekdays + start.dayOfWeek).sorted() else emptyList()
 
@@ -110,7 +116,8 @@ data class Event(
         return day.copy(
             every = if (repeat == Repeat.WEEK) maxOf(1, every) else 1,
             weekdays = if (days.size > 1) days.toSet() else emptySet(),
-            reminder = reminder.fitting(allDay),
+            reminder = reminders.getOrElse(0) { Reminder.NEVER },
+            second = reminders.getOrElse(1) { Reminder.NEVER },
             until = until.takeIf { repeat != Repeat.NEVER },
             skipped = if (repeat == Repeat.NEVER) emptySet() else skipped,
         )
@@ -220,11 +227,13 @@ data class Occurrence(val event: Event, val start: LocalDateTime) {
     // In the week it stands above the hours
     val isLong: Boolean get() = event.allDay || end >= start.plusDays(1)
 
-    val remindAt: LocalDateTime?
-        get() {
-            val minutes = event.reminder.minutes ?: return null
-            return if (event.allDay) day.atTime(MorningTime).minusMinutes(minutes) else start.minusMinutes(minutes)
-        }
+    fun remindAt(reminder: Reminder): LocalDateTime = (if (event.allDay) day.atTime(MorningTime) else start).minusMinutes(reminder.minutes ?: 0)
+
+    // A new event like this one, only on this day
+    fun alone(): Event = event.copy(
+        id = 0, uid = "", start = start, end = end, saved = 0,
+        repeat = Repeat.NEVER, until = null, skipped = emptySet(), every = 1, weekdays = emptySet(),
+    )
 }
 
 val DayOrder: Comparator<Occurrence> = compareBy<Occurrence> { !it.isLong }.thenBy { it.start }.thenBy { it.event.name }.thenBy { it.event.id }
@@ -322,22 +331,24 @@ private const val GRACE = 60 * 60 * 1000L
 
 private fun LocalDateTime.millis(zone: ZoneId) = atZone(zone).toInstant().toEpochMilli()
 
-private fun Event.ringsFrom(moment: Long, zone: ZoneId): Sequence<Ring> {
-    if (reminder == Reminder.NEVER) return emptySequence()
+private fun Event.ringsFrom(reminder: Reminder, moment: Long, zone: ZoneId): Sequence<Ring> {
     // A day earlier: the clocks may have changed
     val day = Instant.ofEpochMilli(moment).atZone(zone).toLocalDate().minusDays(1)
-    return occurrencesFrom(day).map { Ring(it, it.remindAt!!.millis(zone)) }
+    return occurrencesFrom(day).map { Ring(it, it.remindAt(reminder).millis(zone)) }
 }
 
 fun nextRing(events: List<Event>, after: Long, zone: ZoneId): Ring? =
-    events.mapNotNull { event -> event.ringsFrom(after, zone).firstOrNull { it.at > after } }.minByOrNull { it.at }
+    events.flatMap { event -> event.reminders.mapNotNull { one -> event.ringsFrom(one, after, zone).firstOrNull { it.at > after } } }.minByOrNull { it.at }
 
-// What should have rung after "last" and up to now. Of an event that repeats only the newest.
+// What should have rung after "last" and up to now. One for each event: of one that repeats the newest, and with two reminders
+// what comes next. "Tomorrow" must not take the place of what is today.
 fun dueRings(events: List<Event>, last: Long, now: Long, zone: ZoneId): List<Ring> = events.mapNotNull { event ->
     // If the clock was set back, "saved" lies in the future and says nothing
     val after = if (event.saved <= now) maxOf(last, event.saved) else last
-    event.ringsFrom(after, zone).takeWhile { it.at <= now }
-        .lastOrNull { it.at > after && now < maxOf(it.occurrence.over.millis(zone), it.at) + GRACE }
+    event.reminders.mapNotNull { one ->
+        event.ringsFrom(one, after, zone).takeWhile { it.at <= now }
+            .lastOrNull { it.at > after && now < maxOf(it.occurrence.over.millis(zone), it.at) + GRACE }
+    }.minWithOrNull(compareBy<Ring> { it.occurrence.over.millis(zone) <= now }.thenBy { it.occurrence.start })
 }.sortedBy { it.at }
 
 // "In 10 minutes" was pressed on the reminder of this day. at: when it comes again, in milliseconds.

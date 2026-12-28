@@ -56,13 +56,13 @@ import kotlinx.coroutines.launch
 private fun pack(event: Event) = listOf(
     event.id.toString(), event.uid, event.calendar.toString(), event.name, event.place, event.note, event.start.toString(), event.end.toString(),
     event.allDay.toString(), event.repeat.name, event.until?.toString().orEmpty(), event.reminder.name,
-    event.every.toString(), textOf(event.weekdays),
+    event.every.toString(), textOf(event.weekdays), event.second.name,
 )
 
 private fun unpack(texts: List<String>) = Event(
     texts[0].toLong(), texts[1], texts[2].toLong(), texts[3], texts[4], texts[5], LocalDateTime.parse(texts[6]), LocalDateTime.parse(texts[7]),
     texts[8].toBoolean(), Repeat.valueOf(texts[9]), texts[10].ifEmpty { null }?.let { LocalDate.parse(it) }, reminder = Reminder.valueOf(texts[11]),
-    every = texts[12].toInt(), weekdays = weekdaysOf(texts[13]),
+    every = texts[12].toInt(), weekdays = weekdaysOf(texts[13]), second = Reminder.valueOf(texts[14]),
 )
 
 // Nothing is kept for an empty list
@@ -74,7 +74,7 @@ private val BeforeSaver = listSaver<Event?, String>(
     { texts -> unpack(texts) },
 )
 
-private enum class Ask { START_DAY, START_TIME, END_DAY, END_TIME, REPEAT, UNTIL, REMINDER, CALENDAR, LEAVE, SAVE_WHICH, STOP }
+private enum class Ask { START_DAY, START_TIME, END_DAY, END_TIME, REPEAT, UNTIL, REMINDER, SECOND, CALENDAR, LEAVE, SAVE_WHICH, STOP }
 
 // An hour long, on the chosen day at the next full hour. given: from another app.
 private fun newEvent(page: Page, given: Event?, store: Store, settings: Settings): Event {
@@ -83,7 +83,7 @@ private fun newEvent(page: Page, given: Event?, store: Store, settings: Settings
     val start = page.time?.let { day.atTime(it) } ?: nextHour(day, now)
     val calendars = store.calendars.orEmpty()
     val calendar = calendars.firstOrNull { it.id == settings.lastCalendar && it.isShown } ?: calendars.firstOrNull { it.isShown } ?: calendars.first()
-    if (given != null) return given.copy(calendar = calendar.id, reminder = settings.reminder.fitting(given.allDay))
+    if (given != null) return given.copy(calendar = calendar.id, reminder = settings.usualReminder(given.allDay))
     return Event(calendar = calendar.id, start = start, end = start.plusHours(1), reminder = settings.reminder)
 }
 
@@ -111,7 +111,12 @@ fun EventPage(hands: Hands, words: Words, page: Page, given: Event?, onClose: ()
         // Android stopped the app, or another page was on top
         val isBack = typed != null
         if (isBack && before != null) return@LaunchedEffect
-        val start = if (!isReady) null else if (isNew) newEvent(page, given, store, app.settings) else occurrence(opened?.let { page.copy(day = it) } ?: page, store, words.today)?.let { it.event.copy(start = it.start, end = it.end) }
+        val start = when {
+            !isReady -> null
+            page.from != 0L -> occurrence(page.copy(id = page.from), store, words.today)?.alone()
+            isNew -> newEvent(page, given, store, app.settings)
+            else -> occurrence(opened?.let { page.copy(day = it) } ?: page, store, words.today)?.let { it.event.copy(start = it.start, end = it.end) }
+        }
         // Moved meanwhile on a page above this one: what was typed belongs to a day that isn't there any more
         val isMoved = isBack && start != null && start.repeat != Repeat.NEVER && start.start.toLocalDate() != opened
         if (start == null || isMoved) {
@@ -124,6 +129,8 @@ fun EventPage(hands: Hands, words: Words, page: Page, given: Event?, onClose: ()
         if (!isBack) {
             typed = start
             picked = opened
+            // A copy on the same day makes no sense
+            if (page.from != 0L) ask = Ask.START_DAY
         }
     }
 
@@ -192,6 +199,13 @@ fun EventPage(hands: Hands, words: Words, page: Page, given: Event?, onClose: ()
         }
     }
 
+    // A new event gets the usual reminder of the other kind, unless somebody chose one
+    fun turnAllDay(now: Event, isOn: Boolean) {
+        val usual = app.settings.usualReminder(now.allDay)
+        val isUsual = isNew && page.from == 0L && now.reminder == usual && now.second == Reminder.NEVER
+        typed = now.withAllDay(isOn).let { if (isUsual) it.copy(reminder = app.settings.usualReminder(isOn)) else it }
+    }
+
     // Without what was there before nothing can be saved: a series would lose its first days
     val canSave = !isSaving && old != null
     ToolScreen(stringResource(if (isNew) R.string.new_event else R.string.edit_event), ::close, {
@@ -199,7 +213,7 @@ fun EventPage(hands: Hands, words: Words, page: Page, given: Event?, onClose: ()
     }) {
         if (event != null) {
             Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Form(hands, words, event, { typed = it }, { typed = event.onDays(it, picked ?: event.start.toLocalDate()) }, { ask = it }, nameProblem.takeIf { isChecked }, endProblem, repeatProblem, untilProblem)
+                Form(hands, words, event, { typed = it }, { turnAllDay(event, it) }, { typed = event.onDays(it, picked ?: event.start.toLocalDate()) }, { ask = it }, nameProblem.takeIf { isChecked }, endProblem, repeatProblem, untilProblem)
             }
         }
     }
@@ -245,8 +259,17 @@ fun EventPage(hands: Hands, words: Words, page: Page, given: Event?, onClose: ()
         Ask.REMINDER -> ChoiceBox(
             stringResource(R.string.reminder), Reminder.choices(event.allDay).map { it to words.reminder(it, event.allDay) }, event.reminder.fitting(event.allDay), { ask = null },
         ) {
-            change(event.copy(reminder = it))
+            // Without a first one the second takes its place
+            val second = event.second.takeIf { second -> second.fitting(event.allDay) != it } ?: Reminder.NEVER
+            change(if (it == Reminder.NEVER) event.copy(reminder = second, second = Reminder.NEVER) else event.copy(reminder = it, second = second))
             if (it != Reminder.NEVER) hands.askForNotifications()
+        }
+        Ask.SECOND -> {
+            val reminder = event.reminder.fitting(event.allDay)
+            ChoiceBox(
+                stringResource(R.string.second_reminder), Reminder.choices(event.allDay).filter { it != reminder }.map { it to words.reminder(it, event.allDay) },
+                event.second.fitting(event.allDay).takeIf { it != reminder } ?: Reminder.NEVER, { ask = null },
+            ) { change(event.copy(second = it)) }
         }
         Ask.CALENDAR -> ChoiceBox(stringResource(R.string.calendar), store.calendars.orEmpty().map { it.id to it.name }, event.calendar, { ask = null }) { change(event.copy(calendar = it)) }
         Ask.LEAVE -> Question(stringResource(R.string.leave_title), stringResource(R.string.leave_text), stringResource(R.string.leave), { ask = null }, {
@@ -273,14 +296,14 @@ fun EventPage(hands: Hands, words: Words, page: Page, given: Event?, onClose: ()
 
 @Composable
 private fun Form(
-    hands: Hands, words: Words, event: Event, onChange: (Event) -> Unit, onDays: (Set<DayOfWeek>) -> Unit, onAsk: (Ask) -> Unit,
+    hands: Hands, words: Words, event: Event, onChange: (Event) -> Unit, onAllDay: (Boolean) -> Unit, onDays: (Set<DayOfWeek>) -> Unit, onAsk: (Ask) -> Unit,
     nameProblem: String?, endProblem: String?, repeatProblem: String?, untilProblem: String?,
 ) {
     val sentences = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done)
     Column(Modifier.page().padding(top = 12.dp, bottom = 32.dp), Arrangement.spacedBy(16.dp)) {
         val side = Modifier.padding(horizontal = SidePadding)
         LineField(event.name, { onChange(event.copy(name = it.take(MOST_NAME))) }, stringResource(R.string.name), side, problem = nameProblem, keyboard = sentences)
-        Setting(R.string.all_day, null, event.allDay) { onChange(event.withAllDay(it)) }
+        Setting(R.string.all_day, null, event.allDay, onAllDay)
         Row(side, Arrangement.spacedBy(12.dp)) {
             ChooseField(words.day(event.start.toLocalDate()), stringResource(R.string.starts), Modifier.weight(1f)) { onAsk(Ask.START_DAY) }
             if (!event.allDay) TimeField(words.time(event.start), stringResource(R.string.start_time)) { onAsk(Ask.START_TIME) }
@@ -296,7 +319,11 @@ private fun Form(
         }
         val reminder = event.reminder.fitting(event.allDay)
         ChooseField(words.reminder(reminder, event.allDay), stringResource(R.string.reminder), side) { onAsk(Ask.REMINDER) }
-        if (reminder != Reminder.NEVER) RemindersOff(hands)
+        if (reminder != Reminder.NEVER) {
+            val second = event.second.fitting(event.allDay).takeIf { it != reminder } ?: Reminder.NEVER
+            ChooseField(words.reminder(second, event.allDay), stringResource(R.string.second_reminder), side) { onAsk(Ask.SECOND) }
+            RemindersOff(hands)
+        }
         val calendars = hands.app.store.calendars.orEmpty()
         // With only one there is nothing to choose
         if (calendars.size > 1) {

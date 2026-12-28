@@ -2,6 +2,7 @@ package calendar.app
 
 import calendar.app.data.Event
 import calendar.app.data.Later
+import calendar.app.data.LinkKind
 import calendar.app.data.Occurrence
 import calendar.app.data.Reminder
 import calendar.app.data.Repeat
@@ -14,11 +15,13 @@ import calendar.app.data.excerpt
 import calendar.app.data.given
 import calendar.app.data.isDue
 import calendar.app.data.laterOf
+import calendar.app.data.links
 import calendar.app.data.marks
 import calendar.app.data.nextChange
 import calendar.app.data.nextRing
 import calendar.app.data.partsOf
 import calendar.app.data.place
+import calendar.app.data.placeLinks
 import calendar.app.data.ring
 import calendar.app.data.search
 import calendar.app.data.textOf
@@ -186,6 +189,89 @@ class EventsTest {
         // Without a length it is over at once, and still rings
         val moment = event("2027-01-04T10:00").copy(reminder = Reminder.START)
         assertEquals(listOf(day("2027-01-04")), due("2027-01-04T08:00", "2027-01-04T10:01", moment))
+    }
+
+    @Test
+    fun twoReminders() {
+        val lesson = event("2027-01-04T10:00", "2027-01-04T11:00", Repeat.WEEK).copy(reminder = Reminder.HOUR, second = Reminder.DAY)
+        fun next(after: String) = nextRing(listOf(lesson), millis(after), Helsinki)!!.let { it.at to it.occurrence.day }
+        assertEquals(millis("2027-01-10T10:00") to day("2027-01-11"), next("2027-01-04T09:00"))
+        assertEquals(millis("2027-01-11T09:00") to day("2027-01-11"), next("2027-01-10T10:00"))
+        fun due(last: String, now: String, event: Event = lesson) = dueRings(listOf(event), millis(last), millis(now), Helsinki).map { it.occurrence.day }
+        // Both were missed: one notification
+        assertEquals(listOf(day("2027-01-11")), due("2027-01-10T08:00", "2027-01-11T09:30"))
+        // Each at its time
+        assertEquals(listOf(day("2027-01-11")), due("2027-01-10T09:00", "2027-01-10T10:00"))
+        assertEquals(emptyList<LocalDate>(), due("2027-01-10T10:00", "2027-01-11T08:59"))
+        assertEquals(listOf(day("2027-01-11")), due("2027-01-10T10:00", "2027-01-11T09:00"))
+        // Every day: what is on now is more important than tomorrow
+        val daily = lesson.copy(repeat = Repeat.DAY)
+        assertEquals(listOf(day("2027-01-08")), due("2027-01-08T08:00", "2027-01-08T10:30", daily))
+        assertEquals(listOf(day("2027-01-09")), due("2027-01-08T08:00", "2027-01-08T11:30", daily))
+    }
+
+    @Test
+    fun remindersAreTidy() {
+        fun tidy(first: Reminder, second: Reminder, allDay: Boolean = false) =
+            event("2027-01-04T00:00", allDay = allDay).copy(reminder = first, second = second).tidy().let { it.reminder to it.second }
+        assertEquals(Reminder.DAY to Reminder.HOUR, tidy(Reminder.HOUR, Reminder.DAY))
+        assertEquals(Reminder.HOUR to Reminder.NEVER, tidy(Reminder.HOUR, Reminder.HOUR))
+        assertEquals(Reminder.HOUR to Reminder.NEVER, tidy(Reminder.NEVER, Reminder.HOUR))
+        assertEquals(Reminder.NEVER to Reminder.NEVER, tidy(Reminder.NEVER, Reminder.NEVER))
+        // For a whole day both are at 9:00
+        assertEquals(Reminder.START to Reminder.NEVER, tidy(Reminder.HOUR, Reminder.TEN_MINUTES, allDay = true))
+        assertEquals(Reminder.DAY to Reminder.START, tidy(Reminder.HOUR, Reminder.DAY, allDay = true))
+    }
+
+    @Test
+    fun copies() {
+        val lesson = weekly("2027-01-04", 2, MONDAY, THURSDAY).copy(note = "Book", reminder = Reminder.HOUR, skipped = setOf(day("2027-01-18")), until = day("2027-06-01"), saved = 5)
+        val one = lesson.occurrenceOn(day("2027-01-21"))!!.alone()
+        assertEquals(Event(calendar = lesson.calendar, name = lesson.name, note = "Book", start = time("2027-01-21T10:00"), end = one.end, reminder = Reminder.HOUR), one)
+        assertEquals(day("2027-01-21"), one.end.toLocalDate())
+    }
+
+    private fun found(text: String) = links(text).map { it.kind to it.target }
+
+    @Test
+    fun webPages() {
+        fun web(text: String) = found(text).also { all -> assertTrue(all.all { it.first == LinkKind.WEB }) }.map { it.second }
+        assertEquals(listOf("https://meet.example.com/abc-def"), web("Join: https://meet.example.com/abc-def."))
+        assertEquals(listOf("https://www.example.com"), web("(see www.example.com)"))
+        assertEquals(listOf("https://zoom.example.us/j/123?pwd=a.b"), web("zoom.example.us/j/123?pwd=a.b, at ten"))
+        assertEquals(listOf("https://example.com/a_(b)"), web("https://example.com/a_(b)"))
+        assertEquals(listOf("http://Example.com/A"), web("<HTTP://Example.com/A>"))
+        assertEquals(listOf("https://a.example/1", "https://b.example/2"), web("https://a.example/1\nhttps://b.example/2"))
+        for (none in listOf("Bring milk. And eggs", "and/or", "notes.txt", "https://", "www.", "javascript:alert(1)", "file:///data/a", "intent://a#Intent;end", "")) assertEquals(none, emptyList<String>(), web(none))
+        val text = "At www.example.com!"
+        assertEquals("www.example.com", links(text).single().range.let(text::substring))
+    }
+
+    @Test
+    fun numbersAndMail() {
+        assertEquals(listOf(LinkKind.PHONE to "+358401234567"), found("Call +358 40 123 4567."))
+        assertEquals(listOf(LinkKind.PHONE to "+358401234567"), found("+358 (0)40 1234567"))
+        assertEquals(listOf(LinkKind.PHONE to "0401234567"), found("040-1234567"))
+        assertEquals(listOf(LinkKind.PHONE to "5551234567"), found("(555) 123-4567"))
+        assertEquals(listOf(LinkKind.MAIL to "ann.lee+x@mail.example.com"), found("Write to ann.lee+x@mail.example.com."))
+        // Dates, times, sums and codes
+        for (none in listOf("04-01-2027", "2027-01-04", "04.01.2027", "0900-1700", "0900 - 1700", "09:00 - 17:00", "1 000 000", "Room 0123", "12345678", "a@b")) assertEquals(none, emptyList<Any>(), found(none))
+        // A number inside of an address
+        assertEquals(listOf(LinkKind.WEB to "https://example.com/0401234567"), found("https://example.com/0401234567"))
+    }
+
+    @Test
+    fun placesOnTheMap() {
+        fun place(text: String) = placeLinks(text).map { it.kind to it.target }
+        assertEquals(listOf(LinkKind.MAP to "Main street 1, Tampere"), place("Main street 1, Tampere"))
+        assertEquals(listOf(LinkKind.WEB to "https://meet.example.com/a"), place("Online: https://meet.example.com/a"))
+        assertTrue(place("").isEmpty())
+    }
+
+    // Nothing may hang on the longest note there can be
+    @Test(timeout = 10_000)
+    fun longNotes() {
+        for (part in listOf("a", "a.", "0", "0 ", "www.", "a@", "(", "https://a", "https://a) ", "-", "a.b/")) links(part.repeat(100_000 / part.length))
     }
 
     // On 28 March 2027 the hour from 3:00 to 4:00 doesn't exist in Finland

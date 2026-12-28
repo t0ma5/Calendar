@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only what was shared, and only the app that the user chose may read it -->
+<paths>
+    <cache-path
+        name="shared"
+        path="shared/" />
+</paths>

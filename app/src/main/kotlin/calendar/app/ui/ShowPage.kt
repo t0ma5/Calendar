@@ -28,13 +28,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import calendar.app.R
+import calendar.app.data.Link
 import calendar.app.data.Occurrence
-import calendar.app.data.Reminder
 import calendar.app.data.Repeat
 import calendar.app.data.Store
 import calendar.app.data.Words
+import calendar.app.data.links
+import calendar.app.data.placeLinks
 import java.time.LocalDate
 
 // How it is on the day that was opened. If it isn't on this day any more, on the nearest one.
@@ -44,10 +52,11 @@ fun occurrence(page: Page, store: Store, today: LocalDate): Occurrence? {
 }
 
 @Composable
-fun ShowPage(hands: Hands, words: Words, page: Page, onClose: () -> Unit, onEdit: (LocalDate) -> Unit) {
+fun ShowPage(hands: Hands, words: Words, page: Page, onClose: () -> Unit, onCopy: (LocalDate) -> Unit, onEdit: (LocalDate) -> Unit) {
     val app = hands.app
     val store = app.store
     var isDeleting by rememberSaveable { mutableStateOf(false) }
+    var isSharing by rememberSaveable { mutableStateOf(false) }
     val isReady = store.calendars != null
     val one = remember(store.events, isReady, page, words.today) { if (isReady) occurrence(page, store, words.today) else null }
 
@@ -77,15 +86,35 @@ fun ShowPage(hands: Hands, words: Words, page: Page, onClose: () -> Unit, onEdit
         if (one != null) {
             IconAction(R.drawable.ic_edit, stringResource(R.string.edit), { onEdit(one.day) })
             IconAction(R.drawable.ic_delete, stringResource(R.string.delete), { if (one.event.repeat != Repeat.NEVER) isDeleting = true else delete(one, null) })
+            MenuAction(R.drawable.ic_more, stringResource(R.string.more)) {
+                listOf(
+                    Choice(R.string.copy) { onCopy(one.day) },
+                    Choice(R.string.share) { if (one.event.repeat != Repeat.NEVER) isSharing = true else hands.share(one, all = true) },
+                )
+            }
         }
     }) {
         if (one != null) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Facts(store, one, words)
+                Facts(hands, store, one, words)
             }
         }
     }
 
+    if (isSharing && one != null) {
+        fun share(all: Boolean) {
+            isSharing = false
+            hands.share(one, all)
+        }
+        ActionBox(
+            stringResource(R.string.which_title), stringResource(R.string.which_share), { isSharing = false },
+            listOf(
+                Action(stringResource(R.string.cancel)) { isSharing = false },
+                Action(stringResource(R.string.all_of_them)) { share(all = true) },
+                Action(stringResource(R.string.only_this), strong = true) { share(all = false) },
+            ),
+        )
+    }
     if (isDeleting && one != null) {
         ActionBox(
             stringResource(R.string.which_title), stringResource(R.string.which_delete), { isDeleting = false },
@@ -98,9 +127,23 @@ fun ShowPage(hands: Hands, words: Words, page: Page, onClose: () -> Unit, onEdit
     }
 }
 
+// Underlined, as there is no color for links
+@Composable
+private fun linked(text: String, links: List<Link>, onOpen: (Link) -> Unit): AnnotatedString {
+    val focus = MaterialTheme.colorScheme.outlineVariant
+    return remember(text, links, focus) {
+        val line = SpanStyle(textDecoration = TextDecoration.Underline)
+        val styles = TextLinkStyles(line, focusedStyle = line.copy(background = focus))
+        buildAnnotatedString {
+            append(text)
+            for (link in links) addLink(LinkAnnotation.Clickable(link.target, styles) { onOpen(link) }, link.range.first, link.range.last + 1)
+        }
+    }
+}
+
 // What is not set is left out
 @Composable
-private fun Facts(store: Store, one: Occurrence, words: Words) {
+private fun Facts(hands: Hands, store: Store, one: Occurrence, words: Words) {
     val event = one.event
     Column(Modifier.page().padding(horizontal = SidePadding).padding(top = 12.dp, bottom = 32.dp), Arrangement.spacedBy(20.dp)) {
         SelectionContainer {
@@ -111,17 +154,22 @@ private fun Facts(store: Store, one: Occurrence, words: Words) {
             Fact(stringResource(R.string.repeat), words.repeat(event))
             event.until?.let { Fact(stringResource(R.string.repeat_until), words.fullDay(it)) }
         }
-        if (event.reminder != Reminder.NEVER) Fact(stringResource(R.string.reminder), words.reminder(event.reminder, event.allDay))
+        if (event.reminders.isNotEmpty()) Fact(stringResource(if (event.reminders.size > 1) R.string.reminders else R.string.reminder), words.reminders(event))
         val calendars = store.calendars.orEmpty()
         // With only one there is nothing to tell apart
         if (calendars.size > 1) calendars.firstOrNull { it.id == event.calendar }?.let { Fact(stringResource(R.string.calendar), it.name, Color(it.color)) }
-        if (event.place.isNotEmpty()) SelectionContainer { Fact(stringResource(R.string.place), event.place) }
-        if (event.note.isNotEmpty()) SelectionContainer { Fact(stringResource(R.string.note), event.note) }
+        val inPlace = remember(event.place) { placeLinks(event.place) }
+        val inNote = remember(event.note) { links(event.note) }
+        if (event.place.isNotEmpty()) SelectionContainer { Fact(stringResource(R.string.place), linked(event.place, inPlace, hands::open)) }
+        if (event.note.isNotEmpty()) SelectionContainer { Fact(stringResource(R.string.note), linked(event.note, inNote, hands::open)) }
     }
 }
 
 @Composable
-private fun Fact(label: String, value: String, square: Color? = null) {
+private fun Fact(label: String, value: String, square: Color? = null) = Fact(label, AnnotatedString(value), square)
+
+@Composable
+private fun Fact(label: String, value: AnnotatedString, square: Color? = null) {
     val colors = MaterialTheme.colorScheme
     // A screen reader says both together
     Column(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(2.dp)) {

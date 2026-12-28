@@ -30,6 +30,16 @@ class Settings(context: Context) {
             reminderName = value.name
         }
 
+    // For new events of a whole day. Until one is chosen: what fits best to the other one.
+    private var allDayReminderName by Saved(store, "allDayReminder", "")
+    var allDayReminder: Reminder
+        get() = (Reminder.entries.firstOrNull { it.name == allDayReminderName } ?: reminder).fitting(true)
+        set(value) {
+            allDayReminderName = value.name
+        }
+
+    fun usualReminder(allDay: Boolean) = if (allDay) allDayReminder else reminder
+
     // The calendar of the last new event
     var lastCalendar by Saved(store, "lastCalendar", 0L)
 

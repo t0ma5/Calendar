@@ -5,7 +5,9 @@ import calendar.app.data.EventCalendar
 import calendar.app.data.IcsFile
 import calendar.app.data.Reminder
 import calendar.app.data.Repeat
+import calendar.app.data.fileName
 import calendar.app.data.readIcs
+import calendar.app.data.shared
 import calendar.app.data.writeIcs
 import java.io.IOException
 import java.time.DayOfWeek
@@ -45,6 +47,8 @@ class IcsTest {
             base.copy(uid = "e", start = time("2028-02-29T00:00"), end = time("2028-03-01T00:00"), allDay = true, repeat = Repeat.YEAR, reminder = Reminder.DAY, skipped = setOf(day("2029-02-28"))),
             base.copy(uid = "f", start = time("2027-01-31T00:00"), end = time("2027-01-31T00:00"), allDay = true, reminder = Reminder.START, until = null),
             base.copy(uid = "g", start = time("2027-01-31T23:59"), end = time("2027-01-31T23:59"), reminder = Reminder.DAY, name = ""),
+            base.copy(uid = "k", reminder = Reminder.DAY, second = Reminder.TEN_MINUTES),
+            base.copy(uid = "l", start = time("2027-01-31T00:00"), end = time("2027-01-31T00:00"), allDay = true, reminder = Reminder.DAY, second = Reminder.START),
             // The start is a Sunday
             base.copy(uid = "h", repeat = Repeat.WEEK, every = 2),
             base.copy(uid = "i", repeat = Repeat.WEEK, every = 3, weekdays = setOf(SUNDAY, MONDAY, THURSDAY), skipped = setOf(day("2027-02-15"))),
@@ -153,13 +157,47 @@ class IcsTest {
         assertEquals(Reminder.HOUR to 0, reminder("TRIGGER;VALUE=DATE-TIME:20270104T110000Z"))
         assertEquals(Reminder.TEN_MINUTES to 1, reminder("TRIGGER:-PT15M"))
         assertEquals(Reminder.DAY to 1, reminder("TRIGGER:-P1W"))
-        // The first one to ring
-        assertEquals(Reminder.HOUR to 1, reminder("TRIGGER:-PT10M", "TRIGGER:-PT1H"))
+        assertEquals(Reminder.HOUR to 0, reminder("TRIGGER:-PT10M", "TRIGGER:-PT1H"))
+        // The same one twice
+        assertEquals(Reminder.HOUR to 0, reminder("TRIGGER:-PT60M", "TRIGGER:-PT1H"))
+        assertEquals(Reminder.HOUR to 1, reminder("TRIGGER:soon", "TRIGGER:-PT1H"))
+        assertEquals(Reminder.DAY to 1, reminder("TRIGGER:-PT10M", "TRIGGER:-PT1H", "TRIGGER:-P1D"))
         assertEquals(Reminder.NEVER to 1, reminder("TRIGGER:soon"))
         val whole = "DTSTART;VALUE=DATE:20270104"
         assertEquals(Reminder.START to 0, reminder("TRIGGER:PT9H", start = whole))
         assertEquals(Reminder.DAY to 0, reminder("TRIGGER:-PT15H", start = whole))
         assertEquals(Reminder.DAY to 1, reminder("TRIGGER:-P1D", start = whole))
+    }
+
+    @Test
+    fun twoReminders() {
+        fun both(vararg leads: String) = one("DTSTART:20270104T140000", *leads.flatMap { listOf("BEGIN:VALARM", "TRIGGER:-$it", "END:VALARM") }.toTypedArray()).events.single().event.reminders
+        assertEquals(listOf(Reminder.DAY, Reminder.TEN_MINUTES), both("PT10M", "P1D"))
+        // Of three the first and the last
+        assertEquals(listOf(Reminder.DAY, Reminder.TEN_MINUTES), both("PT10M", "PT1H", "P1D"))
+        assertEquals(listOf(Reminder.HOUR), both("PT1H", "PT50M"))
+    }
+
+    @Test
+    fun forSomebodyElse() {
+        val event = Event(
+            4, "a", 1, "Choir", "School", "Folder", time("2027-01-04T14:00"), time("2027-01-04T15:00"), repeat = Repeat.WEEK, reminder = Reminder.DAY, second = Reminder.HOUR,
+            skipped = setOf(day("2027-01-18")), saved = 5,
+        )
+        fun file(all: Boolean) = StringBuilder().also { writeIcs(it, listOf(shared(event.occurrenceOn(day("2027-01-11"))!!, all)), emptyList()) }.toString()
+        assertTrue(listOf("VALARM", "CATEGORIES", "Work").none { it in file(true) + file(false) })
+        val whole = read(file(true)).events.single().event
+        assertEquals(event.copy(id = 0, calendar = 0, reminder = Reminder.NEVER, second = Reminder.NEVER, saved = 0), whole)
+        val one = read(file(false)).events.single().event
+        assertEquals(listOf("a/20270111", Repeat.NEVER, time("2027-01-11T14:00"), time("2027-01-11T15:00"), "Folder"), listOf(one.uid, one.repeat, one.start, one.end, one.note))
+    }
+
+    @Test
+    fun namesOfFiles() {
+        assertEquals("Café 12 5.ics", fileName(" Café: 12/5? "))
+        assertEquals("event.ics", fileName("../.."))
+        assertEquals("event.ics", fileName(""))
+        assertEquals(44, fileName("a".repeat(500)).length)
     }
 
     // Other calendars leave out the months that don't have the day

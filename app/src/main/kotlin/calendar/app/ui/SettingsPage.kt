@@ -26,7 +26,7 @@ import java.time.ZoneId
 
 private const val REPOSITORY = "https://github.com/t0ma5/Calendar"
 
-private enum class Open { WEEK_START, REMINDER, LICENCES }
+private enum class Open { WEEK_START, REMINDER, ALL_DAY_REMINDER, LICENCES }
 
 @Composable
 fun SettingsPage(hands: Hands, words: Words, onClose: () -> Unit) {
@@ -51,8 +51,9 @@ fun SettingsPage(hands: Hands, words: Words, onClose: () -> Unit) {
 
                 Group(R.string.reminders)
                 Press(stringResource(R.string.new_reminder), words.reminder(settings.reminder, false)) { open = Open.REMINDER }
+                Press(stringResource(R.string.new_all_day_reminder), words.reminder(settings.allDayReminder, true)) { open = Open.ALL_DAY_REMINDER }
                 Press(stringResource(R.string.notifications), stringResource(R.string.notifications_note)) { hands.openNotificationSettings() }
-                if (settings.reminder != Reminder.NEVER) RemindersOff(hands)
+                if (settings.reminder != Reminder.NEVER || settings.allDayReminder != Reminder.NEVER) RemindersOff(hands)
 
                 Group(R.string.settings_backup)
                 if (settings.backupFolder.isEmpty()) {
@@ -88,6 +89,13 @@ fun SettingsPage(hands: Hands, words: Words, onClose: () -> Unit) {
         }
         Open.REMINDER -> ChoiceBox(stringResource(R.string.new_reminder), Reminder.entries.map { it to words.reminder(it, false) }, settings.reminder, { open = null }) {
             settings.reminder = it
+            open = null
+            if (it != Reminder.NEVER) hands.askForNotifications()
+        }
+        Open.ALL_DAY_REMINDER -> ChoiceBox(
+            stringResource(R.string.new_all_day_reminder), Reminder.choices(true).map { it to words.reminder(it, true) }, settings.allDayReminder, { open = null },
+        ) {
+            settings.allDayReminder = it
             open = null
             if (it != Reminder.NEVER) hands.askForNotifications()
         }

@@ -67,6 +67,9 @@ data class Words(private val resources: Resources, val today: LocalDate) {
         Reminder.DAY -> if (allDay) resources.getString(R.string.reminder_day_before, time(MorningTime)) else resources.getString(R.string.reminder_day)
     }
 
+    // One in each line
+    fun reminders(event: Event): String = event.reminders.joinToString("\n") { reminder(it, event.allDay) }
+
     // "Mon, Thu"
     fun days(days: Collection<DayOfWeek>): String = days.sorted().joinToString(", ") { name(it).take(3) }
 

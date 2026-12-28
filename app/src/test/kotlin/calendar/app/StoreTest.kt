@@ -74,7 +74,7 @@ class StoreTest {
         ready()
         val full = event().copy(
             place = "Here", note = "A\nB", repeat = Repeat.MONTH, until = LocalDate.of(2028, 1, 1), skipped = setOf(LocalDate.of(2027, 2, 4), LocalDate.of(2027, 3, 4)),
-            reminder = Reminder.HOUR, saved = 5,
+            reminder = Reminder.DAY, second = Reminder.HOUR, saved = 5,
         )
         val id = run { store.put(full) }
         assertEquals(full.copy(id = id), store.event(id))
@@ -115,6 +115,44 @@ class StoreTest {
         assertEquals(listOf(lesson), old.events)
         run { old.put(lesson.copy(every = 2)) }
         assertEquals(2, old.event(7)!!.every)
+    }
+
+    // The file of version 0.1.11, which had only one reminder
+    @Test
+    fun readsTheDatabaseWithOneReminder() {
+        val file = app.getDatabasePath("second.db").apply { parentFile!!.mkdirs() }
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            db.execSQL("CREATE TABLE calendars (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, color INTEGER NOT NULL, shown INTEGER NOT NULL)")
+            db.execSQL(
+                "CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL UNIQUE, " +
+                    "calendar INTEGER NOT NULL REFERENCES calendars(id) ON DELETE CASCADE, name TEXT NOT NULL, place TEXT NOT NULL, note TEXT NOT NULL, " +
+                    "start TEXT NOT NULL, finish TEXT NOT NULL, all_day INTEGER NOT NULL, repeat TEXT NOT NULL, until TEXT, reminder TEXT NOT NULL, saved INTEGER NOT NULL, " +
+                    "every INTEGER NOT NULL DEFAULT 1, weekdays TEXT NOT NULL DEFAULT '')",
+            )
+            db.execSQL("CREATE TABLE skipped (event INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE, day TEXT NOT NULL, PRIMARY KEY (event, day)) WITHOUT ROWID")
+            db.execSQL("INSERT INTO calendars VALUES (1, 'Mine', 5, 1)")
+            db.execSQL("INSERT INTO events VALUES (7, 'u', 1, 'Lesson', 'Here', '', '2027-01-04T10:00', '2027-01-04T11:00', 0, 'WEEK', NULL, 'HOUR', 3, 2, '14')")
+            db.version = 2
+        }
+        val old = Store(app, "second.db")
+        assertTrue(run { old.ready() })
+        val lesson = Event(
+            7, "u", 1, "Lesson", "Here", "", start, start.plusHours(1), repeat = Repeat.WEEK, reminder = Reminder.HOUR, saved = 3,
+            every = 2, weekdays = setOf(DayOfWeek.MONDAY, DayOfWeek.THURSDAY),
+        )
+        assertEquals(listOf(lesson), old.events)
+        run { old.put(lesson.copy(second = Reminder.DAY)) }
+        assertEquals(listOf(Reminder.DAY, Reminder.HOUR), old.event(7)!!.reminders)
+    }
+
+    @Test
+    fun usualReminders() {
+        val settings = app.settings
+        settings.reminder = Reminder.HOUR
+        // Nothing was chosen for whole days yet
+        assertEquals(Reminder.START, settings.usualReminder(true))
+        settings.allDayReminder = Reminder.NEVER
+        assertEquals(Reminder.HOUR to Reminder.NEVER, settings.usualReminder(false) to settings.usualReminder(true))
     }
 
     @Test

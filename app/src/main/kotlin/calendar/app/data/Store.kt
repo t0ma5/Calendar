@@ -22,7 +22,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-private class Database(private val context: Context, name: String) : SQLiteOpenHelper(context, name, null, 2) {
+private class Database(private val context: Context, name: String) : SQLiteOpenHelper(context, name, null, 3) {
     override fun onConfigure(db: SQLiteDatabase) = db.setForeignKeyConstraintsEnabled(true)
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -32,7 +32,7 @@ private class Database(private val context: Context, name: String) : SQLiteOpenH
             "CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL UNIQUE, " +
                 "calendar INTEGER NOT NULL REFERENCES calendars(id) ON DELETE CASCADE, name TEXT NOT NULL, place TEXT NOT NULL, note TEXT NOT NULL, " +
                 "start TEXT NOT NULL, finish TEXT NOT NULL, all_day INTEGER NOT NULL, repeat TEXT NOT NULL, until TEXT, reminder TEXT NOT NULL, saved INTEGER NOT NULL, " +
-                "every INTEGER NOT NULL DEFAULT 1, weekdays TEXT NOT NULL DEFAULT '')",
+                "every INTEGER NOT NULL DEFAULT 1, weekdays TEXT NOT NULL DEFAULT '', second TEXT NOT NULL DEFAULT 'NEVER')",
         )
         db.execSQL("CREATE INDEX events_calendar ON events(calendar)")
         db.execSQL("CREATE TABLE skipped (event INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE, day TEXT NOT NULL, PRIMARY KEY (event, day)) WITHOUT ROWID")
@@ -45,6 +45,8 @@ private class Database(private val context: Context, name: String) : SQLiteOpenH
             db.execSQL("ALTER TABLE events ADD COLUMN every INTEGER NOT NULL DEFAULT 1")
             db.execSQL("ALTER TABLE events ADD COLUMN weekdays TEXT NOT NULL DEFAULT ''")
         }
+        // Up to 0.1.11 there was only one reminder
+        if (old < 3) db.execSQL("ALTER TABLE events ADD COLUMN second TEXT NOT NULL DEFAULT 'NEVER'")
     }
 }
 
@@ -74,6 +76,7 @@ private fun Event.values() = ContentValues().apply {
     put("saved", saved)
     put("every", every)
     put("weekdays", textOf(weekdays))
+    put("second", second.name)
 }
 
 // An event from a file. calendar: the name of its calendar, null = the file doesn't say.
@@ -240,7 +243,7 @@ class Store(context: Context, name: String = "calendar.db") {
     private fun readEvents(db: SQLiteDatabase): List<Event> {
         val skipped = HashMap<Long, MutableSet<LocalDate>>()
         db.rawQuery("SELECT event, day FROM skipped", null).use { while (it.moveToNext()) skipped.getOrPut(it.getLong(0)) { HashSet() } += LocalDate.parse(it.getString(1)) }
-        return db.rawQuery("SELECT id, uid, calendar, name, place, note, start, finish, all_day, repeat, until, reminder, saved, every, weekdays FROM events ORDER BY id", null).use { row ->
+        return db.rawQuery("SELECT id, uid, calendar, name, place, note, start, finish, all_day, repeat, until, reminder, saved, every, weekdays, second FROM events ORDER BY id", null).use { row ->
             buildList { while (row.moveToNext()) add(event(row, skipped)) }
         }
     }
@@ -261,6 +264,7 @@ class Store(context: Context, name: String = "calendar.db") {
         saved = row.getLong(12),
         every = row.getInt(13),
         weekdays = weekdaysOf(row.getString(14)),
+        second = Reminder.valueOf(row.getString(15)),
         skipped = skipped[row.getLong(0)].orEmpty(),
     )
 }

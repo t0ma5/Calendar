@@ -87,6 +87,7 @@
     <string name="which_title">This event repeats</string>
     <string name="which_save">Save it for this day only, or for all days?</string>
     <string name="which_save_one">Save it for this day only? The others can\'t move along to this day.</string>
+    <string name="which_share">Share it for this day only, or for all days?</string>
     <string name="which_delete">Delete it on this day only, or on all days?</string>
     <string name="only_this">Only this one</string>
     <string name="all_of_them">All</string>
@@ -96,6 +97,7 @@
 
     <string name="reminder">Reminder</string>
     <string name="reminders">Reminders</string>
+    <string name="second_reminder">Second reminder</string>
     <string name="reminder_never">None</string>
     <string name="reminder_start">When it starts</string>
     <string name="reminder_ten">10 minutes before</string>
@@ -106,6 +108,10 @@
     <string name="remind_again">In 10 minutes</string>
     <string name="reminders_off">This phone doesn\'t show the reminders of this app.</string>
 
+    <string name="more">More</string>
+    <string name="copy">Make a copy</string>
+    <string name="share">Share</string>
+    <string name="not_shared">This event could not be shared</string>
     <string name="deleted">Event deleted</string>
     <string name="not_deleted">This could not be deleted and is still there</string>
 
@@ -162,7 +168,7 @@
     </plurals>
     <plurals name="restore_reminders">
         <item quantity="one">The reminder of %,d event is changed to the nearest one this app has.</item>
-        <item quantity="other">The reminders of %,d events are changed to the nearest one this app has.</item>
+        <item quantity="other">The reminders of %,d events are changed to the nearest ones this app has.</item>
     </plurals>
     <plurals name="restore_broken">
         <item quantity="one">%,d can\'t be read and is left out.</item>
@@ -195,6 +201,7 @@
     <string name="sunday">Sunday</string>
     <string name="light_theme">Light theme</string>
     <string name="new_reminder">Reminder for new events</string>
+    <string name="new_all_day_reminder">Reminder for new all-day events</string>
     <string name="notifications">Notifications</string>
     <string name="notifications_note">Sound and lock screen, in the settings of your phone</string>
     <string name="settings_backup">Backup</string>

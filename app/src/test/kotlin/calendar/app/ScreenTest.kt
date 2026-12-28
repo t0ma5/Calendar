@@ -3,6 +3,7 @@ package calendar.app
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.content.Intent
+import android.net.Uri
 import android.os.Looper
 import android.provider.CalendarContract
 import android.view.View
@@ -16,10 +17,13 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performFirstLinkClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.core.content.IntentCompat
 import androidx.test.platform.app.InstrumentationRegistry
 import calendar.app.data.Event
 import calendar.app.data.EventCalendar
@@ -164,7 +168,7 @@ class ScreenTest {
                     Event(
                         uid = "choir", calendar = mine, name = "Choir", place = "Music school", note = "Bring the blue folder and something to drink.",
                         start = monday.minusWeeks(4).plusDays(2).atTime(15, 0), end = monday.minusWeeks(4).plusDays(2).atTime(17, 0),
-                        repeat = Repeat.WEEK, weekdays = setOf(DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY), reminder = Reminder.HOUR,
+                        repeat = Repeat.WEEK, weekdays = setOf(DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY), reminder = Reminder.DAY, second = Reminder.HOUR,
                     ),
                 )
                 add(mine, "Gym", monday.plusDays(4), 8, 9)
@@ -331,6 +335,82 @@ class ScreenTest {
         pressText("Only this one")
         waitFor { app.store.events.first { it.name == "Meeting" }.skipped == setOf(today) }
         waitFor { hasLabel("Menu") }
+    }
+
+    private fun started(): Intent {
+        var intent: Intent? = null
+        waitFor {
+            intent = shadowOf(rule.activity).nextStartedActivity
+            intent != null
+        }
+        return intent!!
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun opensThePlaceAndShares() {
+        fill()
+        waitFor { isThere("Dentist") }
+        pressText("Dentist")
+        waitFor { hasLabel("Edit") }
+        rule.onNodeWithText("Hämeenkatu 1", useUnmergedTree = true).performFirstLinkClick()
+        assertEquals("geo:0,0?q=H%C3%A4meenkatu%201", started().dataString)
+        press("More")
+        picture("more")
+        pressText("Share")
+        val chooser = started()
+        assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+        val send = IntentCompat.getParcelableExtra(chooser, Intent.EXTRA_INTENT, Intent::class.java)!!
+        val file = IntentCompat.getParcelableExtra(send, Intent.EXTRA_STREAM, Uri::class.java)!!
+        assertEquals("Dentist.ics", file.lastPathSegment)
+        val text = app.contentResolver.openInputStream(file)!!.bufferedReader().use { it.readText() }
+        assertTrue("SUMMARY:Dentist" in text && "CATEGORIES" !in text)
+    }
+
+    @Test
+    fun copiesToAnotherDay() {
+        fill()
+        waitFor { isThere("Meeting") }
+        pressText("Meeting")
+        waitFor { hasLabel("Edit") }
+        press("More")
+        pressText("Make a copy")
+        // The day comes first
+        waitFor { isThere("New event") && hasLabel("Month after") }
+        press("Month after")
+        val day = today.withDayOfMonth(1).plusMonths(1).withDayOfMonth(15)
+        val name = day.format(DateTimeFormatter.ofPattern(if (day.year == today.year) "EEEE, d MMMM" else "d MMMM uuuu", Locale.ENGLISH))
+        rule.onNode(hasContentDescription(name)).performClick()
+        waitFor { !hasLabel("Month after") }
+        press("Save")
+        waitFor { app.store.events.size == 4 }
+        val copy = app.store.events.last()
+        assertEquals(listOf("Meeting", Repeat.NEVER, day.atTime(10, 30), day.atTime(12, 0)), listOf(copy.name, copy.repeat, copy.start, copy.end))
+        assertEquals(emptySet<LocalDate>(), app.store.events.single { it.repeat == Repeat.WEEK }.skipped)
+        // The page below shows the copy
+        waitFor { hasLabel("Edit") && !isThere("Every week") }
+    }
+
+    @Test
+    fun twoReminders() {
+        ready()
+        rule.runOnUiThread {
+            app.settings.reminder = Reminder.HOUR
+            app.settings.allDayReminder = Reminder.DAY
+        }
+        press("New event")
+        waitFor { isThere("Name") }
+        field("Name").performTextInput("Birthday")
+        pressText("All day")
+        rule.onNode(hasContentDescription("Reminder: The day before at 09:00")).assertExists()
+        rule.onNode(hasContentDescription("Second reminder", substring = true)).performScrollTo().performClick()
+        picture("second")
+        pressText("On the day at 09:00")
+        rule.onNode(hasContentDescription("Second reminder", substring = true)).performScrollTo()
+        picture("reminders")
+        press("Save")
+        waitFor { app.store.events.size == 1 }
+        assertEquals(Reminder.DAY to Reminder.START, app.store.events.single().let { it.reminder to it.second })
     }
 
     @Test
