@@ -28,8 +28,11 @@ The real app with made-up events.
 
 - **Month** with the events of the chosen day, and **week** with its hours. Dark and light.
 - **Repeats**: every day, week, 2 weeks, month or year, for ever or until a date. By weeks also on several days, such as Monday and Thursday. Change or delete one day or all.
-- **One reminder** for each event, also after a restart of the phone. "In 10 minutes" in the notification brings it back later.
+- **One or two reminders** for each event, such as 1 day and 1 hour before, also after a restart of the phone. "In 10 minutes" in the notification brings it back later. New events can have a usual one, all-day events another.
 - **A page for each event** that only shows it, so nothing is changed by accident. Edit and delete are at the top.
+- **Links**: a tap on a web address, an email address or a phone number in the note opens the right app, a tap on the place opens your map.
+- **Copy** an event to another day, for what comes again but not regularly.
+- **Share** one event as an `.ics` file, without the name of your calendar and without your reminders.
 - **Widget** for the home screen with what comes next. Hidden calendars are left out.
 - **Add to calendar** in other apps opens a new event here, already filled in. Nothing is saved before you say so.
 - **Calendars** such as Work and Family, each with a color. Hide the ones you don't need now.

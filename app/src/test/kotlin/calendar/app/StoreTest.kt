@@ -298,6 +298,38 @@ class StoreTest {
         assertEquals("", app.settings.later)
     }
 
+    // Put off, and then the second reminder rings at almost the same time
+    @Test
+    fun ringsOnlyOnce() {
+        ready()
+        shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val now = LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES)
+        val id = run { store.put(event().copy(start = now, end = now.plusHours(1), reminder = Reminder.TEN_MINUTES, second = Reminder.START)) }
+        run { app.reminders.check() }
+        val shown = shadowOf(app.getSystemService(NotificationManager::class.java))
+        app.settings.later = "$id ${now.toLocalDate()} ${System.currentTimeMillis() + 60_000}"
+        // Nothing is due yet, so it waits
+        run { app.reminders.check() }
+        assertEquals(1, laterOf(app.settings.later).size)
+        app.settings.remindedUntil = System.currentTimeMillis() - 5 * 60 * 1000
+        run { app.reminders.check() }
+        assertEquals("Lesson", shown.getNotification("$id", 0).extras.getString("android.title"))
+        assertEquals("", app.settings.later)
+        assertTrue(alarms.isEmpty())
+    }
+
+    // Somebody shares one day, and later all of them
+    @Test
+    fun oneDayAndThenAll() {
+        ready()
+        val day = LocalDate.of(2027, 1, 5)
+        val all = event("series").copy(repeat = Repeat.DAY)
+        run { store.add(listOf(FromFile(event().copy(uid = "series/20270105", start = day.atTime(10, 0), end = day.atTime(11, 0)), null, null)), 0) }
+        run { store.add(listOf(FromFile(all, null, null)), 0) }
+        assertEquals(setOf(day), store.events.single { it.uid == "series" }.skipped)
+        assertEquals(2, store.events.size)
+    }
+
     @Test
     fun fileAndBack() {
         ready()

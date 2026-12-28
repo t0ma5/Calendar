@@ -19,7 +19,8 @@ with reminders and the widget, and it works. Still open: whether reminders come 
 - Backup in the settings.
 - 24-hour time everywhere, whatever the phone is set to.
 - On 28 December added: several days of the week and every 2 weeks, a page that only shows an event, "Add to calendar" from other
-  apps, "In 10 minutes" on a reminder, and a widget.
+  apps, "In 10 minutes" on a reminder, and a widget. After the first try on a phone also: a second reminder, a usual reminder for all-day
+  events, links in the place and the note, copies of an event, and sharing one event.
 - The events in the week view stay smaller than the 48 dp of the design: seven days don't fit a phone otherwise.
 
 Taken over from Contacts and Messages, not asked again: new code in Kotlin and Compose instead of a fork, the name of the package,
@@ -28,7 +29,7 @@ Android 11 and up, AGPL-3.0, tests on GitHub.
 ## What it can't do
 
 - **Repeat in complicated ways.** No "every second day" or "last Friday of the month".
-- **Remind you twice** of the same event, or ring until you answer. A reminder is one notification, which can be put off by 10 minutes.
+- **Remind you more than twice** of the same event, or ring until you answer. A reminder is one notification, which can be put off by 10 minutes.
 - **Show events of Google, Outlook or other apps**, and they can't see the ones here.
 - **Keep events after it is removed.** Removing the app deletes them, unless there is a backup.
 
@@ -40,6 +41,7 @@ Android 11 and up, AGPL-3.0, tests on GitHub.
 4. **Backup**: back up, restore and automatic backup in the settings, light theme.
 5. **Release**: icon, README with pictures, first signed APK for others.
 6. **More**: days of the week, a page to look at, events from other apps, reminders again in 10 minutes, a widget.
+7. **Small helpers**: second reminder, links, copy, share.
 
 Whether reminders come on time can't be seen in tests, so new versions are tried on a real phone.
 
@@ -49,7 +51,7 @@ Whether reminders come on time can't be seen in tests, so new versions are tried
 |---|---|
 | Month | Title row with "December 2026", search, plus and menu. Tabs: Month, Week. The grid, at most three color squares under a day. Below it the events of the chosen day. Swipe for the next month, a tap on the title chooses a date |
 | Week | Seven days, all-day events at the top, hours below, a line for now. Events have a thin border and their color square. On a narrow phone names are cut, a tap shows the event |
-| Event | Only to look at: name, when, repeat, reminder, calendar, place, note. What is not set is left out. Edit and delete at the top |
+| Event | Only to look at: name, when, repeat, reminder, calendar, place, note. What is not set is left out. Edit and delete at the top, copy and share in the menu |
 | Edit event | Name, all day, start, end, repeat (and until when), reminder, calendar, place, note. Name and time first. What was typed stays if the app is closed |
 | Calendars | Name and color, show or hide, add, rename, delete. Events of a hidden calendar still remind you |
 | Search | In the place of the title row: name, place and note. What was found is bright, the words around it are quiet. If it is only in the note, that piece of the note is shown. Hidden calendars are left out |
@@ -70,6 +72,8 @@ they are shown. An event on the 31st comes on the last day of shorter months, on
 deleting asks "Only this one" or "All". If the other days can't move along, for example into a week that is left out, there is only "Only this one". "Only this one" leaves out that day, and an edited one becomes an event of its own.
 
 **Reminders** are none, at the start, or 10 minutes, 1 hour or 1 day before. For all-day events: at 9:00 on the day or the day before.
+An event can have two of them. If both were missed there is one notification, not two, and what is on today comes before tomorrow.
+New events get the usual reminder from the settings. There is one for events with a time and one for all-day events.
 "In 10 minutes" in the notification puts it off, as often as you like, until the event is changed or over.
 The app sets one exact alarm, for the next reminder only, and sets it again when that one has rung, an event changes, the phone restarts,
 the clock or time zone changes, or the app is updated. A reminder missed while the phone was off comes when it is on again, if the event
@@ -80,11 +84,20 @@ that reminders are off. Some phones stop apps in the background to save battery:
 small tables don't need it, and the other apps don't have it either. One calendar, "My calendar", is there from the start and the last one can't be deleted.
 
 The first version of the database, up to 0.1.6, had no days of the week. It is changed when the app starts, and the events stay.
+The second one, up to 0.1.11, had only one reminder. After that an older version of the app can't be installed over the new one.
 
 **The widget** is made of Android's own parts, without a library. It is drawn again when an event changes, when one is over and at midnight,
 with an alarm that doesn't wake the phone. Its font is that of the phone: home screens don't load Montserrat.
 
 **Events from other apps** ("Add to calendar") only fill in the page. Whatever is sent is checked, and what makes no sense is left out.
+
+**Links** are found by the app itself, only web, email and phone. Everything else in a note stays text, as notes can come from others.
+A phone number is only typed in, never called. The place is looked for on the map, unless it has a web address in it.
+
+**A copy** is one event on another day and doesn't repeat. It asks for the day first.
+
+**Sharing** writes one event into a file that only the chosen app may read. The name of the calendar and the reminders stay out of it, the
+note does not. Of an event that repeats it can be one day or all. The files are deleted from the phone after a day, when the app starts.
 
 **Deleting an event** happens at once, with "Undo" for 5 seconds. Deleting a calendar with events asks first and says how many go with it.
 

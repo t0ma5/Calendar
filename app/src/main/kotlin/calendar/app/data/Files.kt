@@ -83,13 +83,17 @@ class Files(private val context: Context, private val scope: CoroutineScope, pri
         return events.size
     }
 
-    // One event as a file that another app may read. The others are deleted after a day: it can take a while until they are read.
+    private val sharing = File(context.cacheDir, "shared")
+
+    // What was shared is deleted after a day, as it can take a while until the other app has read it
+    suspend fun clean() = withContext(Dispatchers.IO) {
+        for (old in sharing.listFiles().orEmpty()) if (old.lastModified() < System.currentTimeMillis() - KEEP_SHARED) old.deleteRecursively()
+    }
+
+    // One event as a file that another app may read
     suspend fun toShare(event: Event): Uri = withContext(Dispatchers.IO) {
-        val all = File(context.cacheDir, "shared")
-        val now = System.currentTimeMillis()
-        all.listFiles()?.filter { it.lastModified() < now - KEEP_SHARED }?.forEach { it.deleteRecursively() }
         // A folder for each, as two events can have the same name
-        val folder = File(all, "$now")
+        val folder = File(sharing, "${System.currentTimeMillis()}")
         if (!folder.mkdirs()) throw IOException("No folder")
         val file = File(folder, fileName(event.name))
         file.bufferedWriter().use { writeIcs(it, listOf(event), emptyList()) }

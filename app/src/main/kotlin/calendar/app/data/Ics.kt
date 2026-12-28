@@ -300,7 +300,9 @@ fun shared(one: Occurrence, all: Boolean): Event {
 }
 
 // The name of the event, without what can't be in the name of a file
-fun fileName(name: String): String = name.replace(Regex("[^\\p{L}\\p{M}\\p{N}_-]+"), " ").trim().take(40).trim().ifEmpty { "event" } + ".ics"
+fun fileName(name: String): String = name.replace(Regex("[^\\p{L}\\p{M}\\p{N}_-]+"), " ").trim().take(40)
+    // Not half of a letter that needs two places
+    .dropLastWhile { it.isHighSurrogate() }.trim().ifEmpty { "event" } + ".ics"
 
 // A rule that another app gave without a file, for an event with the time of this phone. null: this app has no such repeat.
 fun withRule(event: Event, rule: String, here: ZoneId): Event? = try {

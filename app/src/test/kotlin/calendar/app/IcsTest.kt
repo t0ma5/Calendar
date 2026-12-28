@@ -198,6 +198,7 @@ class IcsTest {
         assertEquals("event.ics", fileName("../.."))
         assertEquals("event.ics", fileName(""))
         assertEquals(44, fileName("a".repeat(500)).length)
+        assertEquals("a".repeat(39) + ".ics", fileName("a".repeat(39) + "𠮷𠮷"))
     }
 
     // Other calendars leave out the months that don't have the day

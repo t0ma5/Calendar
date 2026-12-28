@@ -49,6 +49,7 @@ class CalendarApp : Application() {
         // Also here: Android forgets the alarm when the app is stopped in the settings
         refresh()
         backup.plan()
+        scope.launch { files.clean() }
     }
 
     private fun refresh() {

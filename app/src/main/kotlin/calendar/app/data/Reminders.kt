@@ -54,7 +54,8 @@ class Reminders(private val context: Context, private val store: Store, private 
         val (due, next) = withContext(Dispatchers.Default) { dueRings(events, last, now, zone) to nextRing(events, now, zone) }
         // Read only now: "In 10 minutes" may have been pressed meanwhile
         val (again, waiting) = laterOf(settings.later).partition { it.isDue(now) }
-        val still = waiting.filter { it.ring(events, now, zone) != null }
+        // If the second reminder rings now, it must not ring once more in a moment. Its button can put it off again.
+        val still = waiting.filter { one -> one.ring(events, now, zone) != null && due.none { it.occurrence.event.id == one.event && it.occurrence.day == one.day } }
         // First: whatever goes wrong with one of them, the next ones must still ring
         setAlarm((still.map { it.at } + listOfNotNull(next?.at)).minOrNull())
         for (one in (due.map { it.occurrence } + again.mapNotNull { it.ring(events, now, zone) }).distinct()) {

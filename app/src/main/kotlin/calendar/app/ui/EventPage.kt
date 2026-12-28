@@ -69,8 +69,8 @@ private fun unpack(texts: List<String>) = Event(
 private val EventSaver = listSaver<Event?, String>({ event -> event?.let(::pack).orEmpty() }, { texts -> unpack(texts) })
 
 // What was there before is read again from the database, so a long note isn't kept twice. Only a new event isn't in there.
-private val BeforeSaver = listSaver<Event?, String>(
-    { event -> if (event == null || event.id != 0L) emptyList() else pack(event) },
+private fun beforeSaver(isCopy: Boolean) = listSaver<Event?, String>(
+    { event -> if (event == null || event.id != 0L || isCopy) emptyList() else pack(event) },
     { texts -> unpack(texts) },
 )
 
@@ -93,7 +93,7 @@ fun EventPage(hands: Hands, words: Words, page: Page, given: Event?, onClose: ()
     val app = hands.app
     val store = app.store
     // As it was when the page was opened, and as it is typed now
-    var before by rememberSaveable(stateSaver = BeforeSaver) { mutableStateOf<Event?>(null) }
+    var before by rememberSaveable(stateSaver = remember { beforeSaver(page.from != 0L) }) { mutableStateOf<Event?>(null) }
     var typed by rememberSaveable(stateSaver = EventSaver) { mutableStateOf<Event?>(null) }
     // An old notification can ask for a day that isn't there any more, so this may be another one than that of the page
     var opened by rememberSaveable { mutableStateOf<LocalDate?>(null) }
@@ -259,8 +259,8 @@ fun EventPage(hands: Hands, words: Words, page: Page, given: Event?, onClose: ()
         Ask.REMINDER -> ChoiceBox(
             stringResource(R.string.reminder), Reminder.choices(event.allDay).map { it to words.reminder(it, event.allDay) }, event.reminder.fitting(event.allDay), { ask = null },
         ) {
-            // Without a first one the second takes its place
-            val second = event.second.takeIf { second -> second.fitting(event.allDay) != it } ?: Reminder.NEVER
+            // Without a first one the second takes its place. For whole days it can be the same as the first: then it isn't there.
+            val second = event.second.takeIf { second -> second.fitting(event.allDay) !in setOf(it, event.reminder.fitting(event.allDay)) } ?: Reminder.NEVER
             change(if (it == Reminder.NEVER) event.copy(reminder = second, second = Reminder.NEVER) else event.copy(reminder = it, second = second))
             if (it != Reminder.NEVER) hands.askForNotifications()
         }

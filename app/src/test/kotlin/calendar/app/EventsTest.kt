@@ -242,6 +242,10 @@ class EventsTest {
         assertEquals(listOf("https://example.com/a_(b)"), web("https://example.com/a_(b)"))
         assertEquals(listOf("http://Example.com/A"), web("<HTTP://Example.com/A>"))
         assertEquals(listOf("https://a.example/1", "https://b.example/2"), web("https://a.example/1\nhttps://b.example/2"))
+        assertEquals(listOf("https://www.example.com/login?next=https://example.com/a"), web("www.example.com/login?next=https://example.com/a"))
+        assertEquals(listOf("https://web.example.org/2020/http://example.com/"), web("web.example.org/2020/http://example.com/"))
+        // Written without spaces
+        assertEquals(listOf("https://zoom.example/j/1"), web("会議https://zoom.example/j/1。次"))
         for (none in listOf("Bring milk. And eggs", "and/or", "notes.txt", "https://", "www.", "javascript:alert(1)", "file:///data/a", "intent://a#Intent;end", "")) assertEquals(none, emptyList<String>(), web(none))
         val text = "At www.example.com!"
         assertEquals("www.example.com", links(text).single().range.let(text::substring))
@@ -253,9 +257,12 @@ class EventsTest {
         assertEquals(listOf(LinkKind.PHONE to "+358401234567"), found("+358 (0)40 1234567"))
         assertEquals(listOf(LinkKind.PHONE to "0401234567"), found("040-1234567"))
         assertEquals(listOf(LinkKind.PHONE to "5551234567"), found("(555) 123-4567"))
+        for (text in listOf("Tel:+358401234567", "tel. +358 40 123 4567", "Puh.+358401234567", "電話+358401234567")) assertEquals(text, listOf(LinkKind.PHONE to "+358401234567"), found(text))
+        assertEquals(listOf(LinkKind.PHONE to "0612345678"), found("06 12 34 56 78"))
+        assertEquals(listOf(LinkKind.PHONE to "08001234567"), found("0800-1234567"))
         assertEquals(listOf(LinkKind.MAIL to "ann.lee+x@mail.example.com"), found("Write to ann.lee+x@mail.example.com."))
         // Dates, times, sums and codes
-        for (none in listOf("04-01-2027", "2027-01-04", "04.01.2027", "0900-1700", "0900 - 1700", "09:00 - 17:00", "1 000 000", "Room 0123", "12345678", "a@b")) assertEquals(none, emptyList<Any>(), found(none))
+        for (none in listOf("04-01-2027", "05-12-2026 10:00", "Flight 04/01/2027 9:30", "03-05 0900", "05/12 10-12", "04 01 2027", "10:00 - 11:00", "2027-01-04", "04.01.2027", "0900-1700", "0900 - 1700", "09:00 - 17:00", "1 000 000", "Room 0123", "12345678", "a@b")) assertEquals(none, emptyList<Any>(), found(none))
         // A number inside of an address
         assertEquals(listOf(LinkKind.WEB to "https://example.com/0401234567"), found("https://example.com/0401234567"))
     }
@@ -271,7 +278,7 @@ class EventsTest {
     // Nothing may hang on the longest note there can be
     @Test(timeout = 10_000)
     fun longNotes() {
-        for (part in listOf("a", "a.", "0", "0 ", "www.", "a@", "(", "https://a", "https://a) ", "-", "a.b/")) links(part.repeat(100_000 / part.length))
+        for (part in listOf("a", "a.", "0", "0 ", "www.", "a@", "(", "https://a", "https://a) ", "-", "a.b/", "www.a.co/" + ")".repeat(1990) + " ", "www.a.co/" + "(".repeat(990) + "]".repeat(990) + " ")) links(part.repeat(100_000 / part.length))
     }
 
     // On 28 March 2027 the hour from 3:00 to 4:00 doesn't exist in Finland

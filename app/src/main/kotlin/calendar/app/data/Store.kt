@@ -174,14 +174,24 @@ class Store(context: Context, name: String = "calendar.db") {
         db.rawQuery("SELECT id, name FROM calendars ORDER BY id", null).use { while (it.moveToNext()) byName.putIfAbsent(it.getString(1).lowercase(), it.getLong(0)) }
         val fallback = if (has(db, home)) home else first(db)
         val now = System.currentTimeMillis()
+        // Days that are here as events of their own, by the event that they belong to
+        val parts = HashMap<String, MutableSet<LocalDate>>()
+        fun keep(uid: String) {
+            val (whole, day) = partOf(uid) ?: return
+            parts.getOrPut(whole) { HashSet() }.add(day)
+        }
+        db.rawQuery("SELECT uid FROM events", null).use { while (it.moveToNext()) keep(it.getString(0)) }
         var added = 0
         for (one in found) {
             if (number(db, "SELECT count(*) FROM events WHERE uid = ?", one.event.uid) > 0) continue
+            val event = if (one.event.repeat == Repeat.NEVER) one.event else one.event.copy(skipped = one.event.skipped + parts[one.event.uid].orEmpty())
+            if (!event.hasAny) continue
             val calendar = if (one.calendar == null) fallback else byName.getOrPut(one.calendar.lowercase()) {
                 val color = one.color ?: CalendarColors[byName.size % CalendarColors.size]
                 db.insertOrThrow("calendars", null, EventCalendar(0, one.calendar, color).values())
             }
-            write(db, one.event.copy(id = 0, calendar = calendar, saved = now).tidy())
+            write(db, event.copy(id = 0, calendar = calendar, saved = now).tidy())
+            keep(event.uid)
             added++
             // It takes the place of one day of an event that may be here already: that day must not be there twice
             partOf(one.event.uid)?.let { (whole, day) ->

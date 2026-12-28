@@ -10,38 +10,44 @@ data class Link(val range: IntRange, val kind: LinkKind, val target: String)
 private const val MOST_LINKS = 100
 
 // All of them begin only at the start of a word and have a greatest length, so a very long text without spaces takes no time.
-// Only web pages: a file from somebody else must not start anything else.
-private val Web = Regex("""(?<![\w@.-])(?:https?://|www\.)[^\s<>"]{1,2000}""", RegexOption.IGNORE_CASE)
+// No \w and \d: on a phone they are the letters of all languages, in tests only a to z.
 
-// "meet.example.com/abc". Without the slash it could be the end of a sentence, or the name of a file.
-private val BareWeb = Regex("""(?<![\w@./-])(?:[a-z0-9-]{1,63}\.){1,8}[a-z]{2,24}/[^\s<>"]{1,2000}""", RegexOption.IGNORE_CASE)
-private val Mail = Regex("""(?<![\w.+-])[\w.+-]{1,64}@(?:[a-z0-9-]{1,63}\.){1,8}[a-z]{2,24}(?![\w-])""", RegexOption.IGNORE_CASE)
+// Only web pages: a file from somebody else must not start anything else. "meet.example.com/abc" needs the slash, without it
+// that could be the end of a sentence, or the name of a file.
+private val Web = Regex(
+    """(?<![a-z0-9_@./-])(?:https?://|www\.|(?:[a-z0-9-]{1,63}\.){1,8}[a-z]{2,24}/)[^\s\u00A0<>"、。，！？「」『』（）【】]{1,2000}""", RegexOption.IGNORE_CASE,
+)
+private val Mail = Regex("""(?<![a-z0-9_.+-])[a-z0-9_.+-]{1,64}@(?:[a-z0-9-]{1,63}\.){1,8}[a-z]{2,24}(?![a-z0-9_-])""", RegexOption.IGNORE_CASE)
 
-// With + or 0 at the start, or as in America: (555) 123-4567
-private val Phone = Regex("""(?<![\w+/.,:-])(?:(?:\+|0(?!00))\d[\d ()/-]{5,18}\d|\(?\d{3}\)?[ -]\d{3}-\d{4})(?![\w/-])""")
+// With + or 0 at the start, or as in America: (555) 123-4567. Not in the middle of 1.050 or 10:00.
+private val Phone = Regex(
+    """(?<![A-Za-z0-9_+/-])(?<![0-9][.,:])(?:(?:\+|0(?!00))[0-9][0-9 ()/-]{5,18}[0-9]|\(?[0-9]{3}\)?[ -][0-9]{3}-[0-9]{4})(?![A-Za-z0-9_/-])""",
+)
 
-// 04-01-2027, 0900 - 1700
-private val NoPhone = Regex("""\d{1,2}([-/ ])\d{1,2}\1\d{2,4}|\d{4} ?- ?\d{4}""")
+// What begins like this is a date or a time: 04-01-2027, 04 01 2027, 04/01, 0900 - 1700
+private val NoPhone = Regex(
+    """[0-9]{1,2}([-/])[0-9]{1,2}\1[0-9]{2,4}(?![0-9])|[0-9]{1,2} [0-9]{1,2} (?:19|20)[0-9]{2}(?! ?[0-9])|[0-9]{1,2}[-/][0-9]{1,2}(?![0-9/-])|[0-9]{4} ?- ?[0-9]{4}(?![0-9])""",
+)
 
-private val Host = Regex("""(?:https?://|www\.)?[\p{L}\d\[].*""", RegexOption.IGNORE_CASE)
+private val Scheme = Regex("https?://", RegexOption.IGNORE_CASE)
+private val Host = Regex("""(?:https?://|www\.)?[\p{L}0-9\[].*""", RegexOption.IGNORE_CASE)
 
 fun links(text: String): List<Link> {
     val found = ArrayList<Link>()
     fun add(range: IntRange, kind: LinkKind, target: String) {
         if (found.none { it.range.first <= range.last && range.first <= it.range.last }) found += Link(range, kind, target)
     }
-    for (form in listOf(Web, BareWeb)) {
-        for (one in form.findAll(text).take(MOST_LINKS)) {
-            val address = withoutEnd(one.value)
-            if (!Host.matches(address) || address.endsWith("//")) continue
-            val scheme = address.substringBefore("://", "")
-            val target = if (scheme.isEmpty()) "https://$address" else scheme.lowercase() + address.substring(scheme.length)
-            add(one.range.first until one.range.first + address.length, LinkKind.WEB, target)
-        }
+    for (one in Web.findAll(text).take(MOST_LINKS)) {
+        val address = withoutEnd(one.value)
+        if (!Host.matches(address) || address.endsWith("//")) continue
+        // Another address can be inside of it, so only what is at the start counts
+        val scheme = Scheme.matchAt(address, 0)?.value
+        val target = if (scheme == null) "https://$address" else scheme.lowercase() + address.substring(scheme.length)
+        add(one.range.first until one.range.first + address.length, LinkKind.WEB, target)
     }
     for (one in Mail.findAll(text).take(MOST_LINKS)) add(one.range, LinkKind.MAIL, one.value)
     for (one in Phone.findAll(text).take(MOST_LINKS)) {
-        if (NoPhone.matches(one.value)) continue
+        if (NoPhone.matchesAt(one.value, 0)) continue
         // "+358 (0)40": the 0 is only for calls inside the country
         val number = (if (one.value.startsWith('+')) one.value.replace("(0)", "") else one.value).filter { it == '+' || it in '0'..'9' }
         if (number.count { it != '+' } in 7..15) add(one.range, LinkKind.PHONE, number)
@@ -56,11 +62,16 @@ fun placeLinks(place: String): List<Link> =
 // The point after it belongs to the sentence, and so does a bracket that was opened before it
 private fun withoutEnd(address: String): String {
     var end = address.length
+    // How many more are closed than opened
+    var round = address.count { it == ')' } - address.count { it == '(' }
+    var square = address.count { it == ']' } - address.count { it == '[' }
     while (end > 0) {
-        val last = address[end - 1]
-        val opening = if (last == ')') '(' else if (last == ']') '[' else null
-        val isOver = if (opening == null) last in ".,;:!?'*_’”»…" else address.substring(0, end).let { now -> now.count { it == last } > now.count { it == opening } }
-        if (!isOver) break
+        when (address[end - 1]) {
+            ')' -> if (round-- <= 0) break
+            ']' -> if (square-- <= 0) break
+            in ".,;:!?'*_’”»…" -> Unit
+            else -> break
+        }
         end--
     }
     return address.substring(0, end)

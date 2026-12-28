@@ -341,7 +341,7 @@ fun nextRing(events: List<Event>, after: Long, zone: ZoneId): Ring? =
     events.flatMap { event -> event.reminders.mapNotNull { one -> event.ringsFrom(one, after, zone).firstOrNull { it.at > after } } }.minByOrNull { it.at }
 
 // What should have rung after "last" and up to now. One for each event: of one that repeats the newest, and with two reminders
-// what comes next. "Tomorrow" must not take the place of what is today.
+// what comes next: if both were missed, "tomorrow" must not take the place of what is today.
 fun dueRings(events: List<Event>, last: Long, now: Long, zone: ZoneId): List<Ring> = events.mapNotNull { event ->
     // If the clock was set back, "saved" lies in the future and says nothing
     val after = if (event.saved <= now) maxOf(last, event.saved) else last
