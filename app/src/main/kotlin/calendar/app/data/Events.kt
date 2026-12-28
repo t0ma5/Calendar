@@ -112,8 +112,8 @@ data class Event(
         }
 
     // What an event from before can fill in. A place that was typed stays, and so does a calendar that was chosen.
-    fun named(like: Event, isCalendarChosen: Boolean) =
-        copy(name = like.name.trim(), place = place.ifBlank { like.place }, calendar = if (isCalendarChosen) calendar else like.calendar)
+    fun named(like: Event, isPlaceTyped: Boolean, isCalendarChosen: Boolean) =
+        copy(name = like.name.trim(), place = if (isPlaceTyped) place else like.place, calendar = if (isCalendarChosen) calendar else like.calendar)
 
     // Without what has no meaning for this kind of event
     fun tidy(): Event {

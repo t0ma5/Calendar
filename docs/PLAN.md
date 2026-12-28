@@ -99,7 +99,7 @@ A phone number is only typed in, never called. The place is looked for on the ma
 
 **Names from before** are shown from the second letter on, only for a new event that is typed here. They are the newest events of each name,
 without those of hidden calendars. One of them fills in its name, its place if none is typed yet, and its calendar if none was chosen.
-Time, note and reminder stay as they are. Nothing extra is saved for it.
+Taking another name changes them again. Time, note and reminder stay as they are. Nothing extra is saved for it.
 
 **"New event" on the icon** is set by the app when it starts, not in a file of the app: Android opens those with an empty app, and what is
 just being typed would be lost.
@@ -121,7 +121,7 @@ if the folder is gone. It is off until a folder is chosen, and the settings show
 **Restore** adds events and never deletes any. The same file twice doesn't make them double. A day that was changed by itself takes its place in
 the series that is here already. Files of other calendars work too, with
 two limits the app tells afterwards, with numbers: an event that repeats in a way this app doesn't know comes in once, and of several
-reminders only the first to ring is kept, moved to the nearest choice this app has. Times with a zone are changed to the time on this phone.
+reminders only the first to ring is kept, moved to the nearest choice this app has, between two of them to the earlier one. Times with a zone are changed to the time on this phone.
 
 **Google's cloud backup** of the app is switched off, so events don't leave the phone unasked. Moving to a new phone directly still
 works from Android 12 on, if the maker of the phone supports it.

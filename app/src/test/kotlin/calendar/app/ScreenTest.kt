@@ -280,6 +280,30 @@ class ScreenTest {
         assertEquals(app.store.events.first { it.uid == "1" }.calendar, new.calendar)
     }
 
+    // Another name takes the place and the calendar of the first one away again, but not what was typed
+    @Test
+    fun suggestsAnotherName() {
+        fill()
+        press("New event")
+        waitFor { isThere("Name") }
+        fun take(typed: String, name: String) {
+            rule.onNode(hasSetTextAction() and (if (typed == "den") hasContentDescription("Name") else hasText("Dentist"))).performTextReplacement(typed)
+            waitFor { hasLabel("1 name from before") }
+            rule.onNode(hasText(name) and hasClickAction() and !hasSetTextAction()).performClick()
+            waitFor { !hasLabel("1 name from before") }
+        }
+        take("den", "Dentist")
+        rule.onNode(hasText("Hämeenkatu 1") and hasSetTextAction()).assertExists()
+        take("mee", "Meeting")
+        rule.onNodeWithText("Hämeenkatu 1").assertDoesNotExist()
+        field("Place").performScrollTo().performTextInput("Office")
+        press("Save")
+        waitFor { app.store.events.size == 4 }
+        val new = app.store.events.last()
+        assertEquals(listOf("Meeting", "Office"), listOf(new.name, new.place))
+        assertEquals(app.store.events.first { it.uid == "2" }.calendar, new.calendar)
+    }
+
     // The name of an event that is there already is only corrected
     @Test
     fun suggestsNothingForOldEvents() {
@@ -470,6 +494,23 @@ class ScreenTest {
         picture("too-late")
         press("Save")
         waitFor { app.store.events.size == 1 && isThere("Saved, but the time of the reminder is over already") }
+    }
+
+    // It has rung, that is all
+    @Test
+    fun oldReminderIsNotTooLate() {
+        ready()
+        rule.runOnUiThread {
+            app.scope.launch {
+                val start = LocalDate.now().atTime(12, 0).minusDays(1)
+                app.store.put(Event(uid = "1", calendar = app.store.calendars!!.first().id, name = "Trip", start = start, end = start.plusDays(2), reminder = Reminder.HALF_HOUR))
+            }
+        }
+        waitFor { isThere("Trip") }
+        pressText("Trip")
+        edit()
+        rule.onNode(hasContentDescription("Reminder: 30 minutes before")).assertExists()
+        rule.onNodeWithText("This time is over already, so nothing will come").assertDoesNotExist()
     }
 
     @Test

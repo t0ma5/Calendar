@@ -65,6 +65,10 @@
     <string name="note">Note</string>
     <string name="labelled">%1$s: %2$s</string>
     <string name="use_again">Use again</string>
+    <plurals name="names_before">
+        <item quantity="one">%,d name from before</item>
+        <item quantity="other">%,d names from before</item>
+    </plurals>
     <string name="type_name">Type a name first</string>
     <string name="ends_too_early">It ends before it starts</string>
     <string name="event_gone">This event is not here any more</string>

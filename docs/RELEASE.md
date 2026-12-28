@@ -1,8 +1,8 @@
 ## New in VERSION
 
 1. **Names from before** — Type "Den" and "Dentist" is there, with the place and the calendar of the last time. Tap it to use it again. Only events on this phone are looked at, those of hidden calendars are left out.
-2. **30 minutes before** — A new choice for reminders. Files of other calendars with such a reminder keep it now.
-3. **New event from the icon** — Hold the icon of the app on the home screen. On some phones it is there only after the app was opened once.
+2. **30 minutes before** — A new choice for reminders. Files of other calendars with such a reminder keep it now. If a time lies between two choices, the earlier one is taken.
+3. **New event from the icon** — Hold the icon of the app on the home screen. After installing the app for the first time, open it once.
 4. **The icon is in the middle** — It was a little too low.
 
 ## Also new since 0.1.11

@@ -286,7 +286,8 @@ private fun lead(reminder: Reminder, allDay: Boolean): Long? = if (!allDay) remi
 
 private fun nearest(lead: Long, allDay: Boolean): Reminder = when {
     allDay -> if (lead <= 0) Reminder.START else Reminder.DAY
-    else -> Reminder.entries.filter { it.minutes != null }.minBy { abs(it.minutes!! - lead) }
+    // Between two of them the earlier one: too early is better than too late
+    else -> Reminder.entries.filter { it.minutes != null }.sortedByDescending { it.minutes }.minBy { abs(it.minutes!! - lead) }
 }
 
 // ---- Sharing ----

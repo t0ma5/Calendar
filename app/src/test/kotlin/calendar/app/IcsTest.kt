@@ -159,6 +159,9 @@ class IcsTest {
         assertEquals(Reminder.TEN_MINUTES to 1, reminder("TRIGGER:-PT15M"))
         assertEquals(Reminder.HALF_HOUR to 0, reminder("TRIGGER:-PT30M"))
         assertEquals(Reminder.HALF_HOUR to 1, reminder("TRIGGER:-PT25M"))
+        // Between two of them the earlier one
+        assertEquals(Reminder.HOUR to 1, reminder("TRIGGER:-PT45M"))
+        assertEquals(Reminder.HALF_HOUR to 1, reminder("TRIGGER:-PT20M"))
         assertEquals(Reminder.DAY to 1, reminder("TRIGGER:-P1W"))
         assertEquals(Reminder.HOUR to 0, reminder("TRIGGER:-PT10M", "TRIGGER:-PT1H"))
         // The same one twice

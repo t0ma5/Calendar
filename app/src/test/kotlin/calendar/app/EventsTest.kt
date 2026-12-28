@@ -361,9 +361,9 @@ class EventsTest {
     fun usingANameAgain() {
         val before = event("2027-01-01T10:00", id = 1).copy(name = "Dentist ", place = "Tampere", calendar = 2, note = "Card", reminder = Reminder.DAY)
         val new = event("2027-05-01T12:00").copy(name = "den", calendar = 1)
-        assertEquals(new.copy(name = "Dentist", place = "Tampere", calendar = 2), new.named(before, isCalendarChosen = false))
+        assertEquals(new.copy(name = "Dentist", place = "Tampere", calendar = 2), new.named(before, isPlaceTyped = false, isCalendarChosen = false))
         // What was typed or chosen stays
-        assertEquals(new.copy(name = "Dentist", place = "Turku"), new.copy(place = "Turku").named(before, isCalendarChosen = true))
+        assertEquals(new.copy(name = "Dentist", place = "Turku"), new.copy(place = "Turku").named(before, isPlaceTyped = true, isCalendarChosen = true))
     }
 
     @Test

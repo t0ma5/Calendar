@@ -105,6 +105,9 @@ fun EventPage(hands: Hands, words: Words, now: LocalDateTime, page: Page, given:
     var opened by rememberSaveable { mutableStateOf<LocalDate?>(null) }
     // The day that was chosen for the start. Choosing days of the week can move the start, but not this.
     var picked by rememberSaveable { mutableStateOf<LocalDate?>(null) }
+    // The place that a name from before has filled in: with another name it may go again. A calendar that was chosen stays.
+    var filledPlace by rememberSaveable { mutableStateOf("") }
+    var isCalendarChosen by rememberSaveable { mutableStateOf(false) }
     var ask by rememberSaveable { mutableStateOf<Ask?>(null) }
     // Saving was tried: what is wrong is shown now
     var isChecked by rememberSaveable { mutableStateOf(false) }
@@ -145,6 +148,9 @@ fun EventPage(hands: Hands, words: Words, now: LocalDateTime, page: Page, given:
     // The day that was opened, as it was. The event itself may begin long before it.
     val whole = store.event(page.id)
     val isChanged = event != null && old != null && event.copy(skipped = emptySet(), saved = 0) != old.copy(skipped = emptySet(), saved = 0)
+
+    // Of an event that is there already an old reminder has simply rung
+    val late = if (event != null && (isNew || event.start != old?.start || event.reminders != old?.reminders)) tooLate(event, now) else emptyList()
 
     fun close() {
         if (isSaving) return
@@ -220,7 +226,9 @@ fun EventPage(hands: Hands, words: Words, now: LocalDateTime, page: Page, given:
     val canSuggest = isNew && page.from == 0L && page.given == 0L
     val alike = remember(store.events, store.calendars, canSuggest, event?.name) { if (canSuggest && event != null) suggestions(store.shown, event.name) else emptyList() }
 
-    fun take(now: Event, like: Event) = now.named(like, isCalendarChosen = now.calendar != old?.calendar)
+    fun isPlaceTyped(now: Event) = now.place.isNotBlank() && now.place != filledPlace
+
+    fun take(now: Event, like: Event) = now.named(like, isPlaceTyped(now), isCalendarChosen)
 
     // Without what was there before nothing can be saved: a series would lose its first days
     val canSave = !isSaving && old != null
@@ -231,7 +239,10 @@ fun EventPage(hands: Hands, words: Words, now: LocalDateTime, page: Page, given:
             Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
                 // What would change nothing is left out
                 val suggested = alike.filter { take(event, it) != event }.take(MOST_SUGGESTIONS)
-                Form(hands, words, now, event, suggested, { typed = take(event, it) }, { typed = it }, { turnAllDay(event, it) }, { typed = event.onDays(it, picked ?: event.start.toLocalDate()) }, { ask = it }, nameProblem.takeIf { isChecked }, endProblem, repeatProblem, untilProblem)
+                Form(hands, words, late, event, suggested, {
+                    typed = take(event, it)
+                    if (!isPlaceTyped(event)) filledPlace = it.place
+                }, { typed = it }, { turnAllDay(event, it) }, { typed = event.onDays(it, picked ?: event.start.toLocalDate()) }, { ask = it }, nameProblem.takeIf { isChecked }, endProblem, repeatProblem, untilProblem)
             }
         }
     }
@@ -289,7 +300,10 @@ fun EventPage(hands: Hands, words: Words, now: LocalDateTime, page: Page, given:
                 event.second.fitting(event.allDay).takeIf { it != reminder } ?: Reminder.NEVER, { ask = null },
             ) { change(event.copy(second = it)) }
         }
-        Ask.CALENDAR -> ChoiceBox(stringResource(R.string.calendar), store.calendars.orEmpty().map { it.id to it.name }, event.calendar, { ask = null }) { change(event.copy(calendar = it)) }
+        Ask.CALENDAR -> ChoiceBox(stringResource(R.string.calendar), store.calendars.orEmpty().map { it.id to it.name }, event.calendar, { ask = null }) {
+            isCalendarChosen = true
+            change(event.copy(calendar = it))
+        }
         Ask.LEAVE -> Question(stringResource(R.string.leave_title), stringResource(R.string.leave_text), stringResource(R.string.leave), { ask = null }, {
             ask = null
             onClose()
@@ -314,7 +328,7 @@ fun EventPage(hands: Hands, words: Words, now: LocalDateTime, page: Page, given:
 
 @Composable
 private fun Form(
-    hands: Hands, words: Words, now: LocalDateTime, event: Event, suggested: List<Event>, onTake: (Event) -> Unit, onChange: (Event) -> Unit, onAllDay: (Boolean) -> Unit, onDays: (Set<DayOfWeek>) -> Unit, onAsk: (Ask) -> Unit,
+    hands: Hands, words: Words, late: List<Reminder>, event: Event, suggested: List<Event>, onTake: (Event) -> Unit, onChange: (Event) -> Unit, onAllDay: (Boolean) -> Unit, onDays: (Set<DayOfWeek>) -> Unit, onAsk: (Ask) -> Unit,
     nameProblem: String?, endProblem: String?, repeatProblem: String?, untilProblem: String?,
 ) {
     val sentences = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done)
@@ -348,7 +362,6 @@ private fun Form(
             ChooseField(event.until?.let { words.fullDay(it) } ?: stringResource(R.string.for_ever), stringResource(R.string.repeat_until), side, problem = untilProblem) { onAsk(Ask.UNTIL) }
         }
         val reminder = event.reminder.fitting(event.allDay)
-        val late = tooLate(event, now)
         val lateNote = stringResource(if (event.repeat == Repeat.NEVER) R.string.too_late else R.string.too_late_once)
         ChooseField(words.reminder(reminder, event.allDay), stringResource(R.string.reminder), side, note = lateNote.takeIf { reminder in late }) { onAsk(Ask.REMINDER) }
         if (reminder != Reminder.NEVER) {
