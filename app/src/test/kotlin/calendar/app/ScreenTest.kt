@@ -3,6 +3,7 @@ package calendar.app
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.content.Intent
+import android.content.pm.ShortcutManager
 import android.net.Uri
 import android.os.Looper
 import android.provider.CalendarContract
@@ -185,6 +186,15 @@ class ScreenTest {
         picture("readme-week")
         pressText("Month")
         widget("readme-widget", 264, 4)
+        press("New event")
+        waitFor { isThere("Name") }
+        field("Name").performTextInput("C")
+        rule.onNode(hasText("C") and hasSetTextAction()).performTextReplacement("Co")
+        waitFor { isThere("Library") }
+        picture("readme-names")
+        press("Back")
+        pressText("Leave")
+        waitFor { hasLabel("Menu") }
         // The event with most to show
         press("Search")
         field("Search").performTextInput("choir")
@@ -245,6 +255,57 @@ class ScreenTest {
         assertEquals(setOf(today.dayOfWeek, today.dayOfWeek.plus(1)), event.weekdays)
         assertEquals(Reminder.NEVER, event.reminder)
         waitFor { isThere("Choir") }
+    }
+
+    // A name from before fills in its place and calendar
+    @Test
+    fun suggestsNames() {
+        fill()
+        press("New event")
+        waitFor { isThere("Name") }
+        val start = app.store.events.size
+        field("Name").performTextInput("mee")
+        waitFor { isThere("Meeting") }
+        rule.onNode(hasText("mee") and hasSetTextAction()).performTextReplacement("den")
+        waitFor { isThere("Hämeenkatu 1") && !isThere("Meeting") }
+        picture("suggestions")
+        rule.onNode(hasText("Dentist") and hasClickAction() and !hasSetTextAction()).performClick()
+        // The list is gone, only the field has the name
+        waitFor { rule.onAllNodes(hasText("Dentist")).fetchSemanticsNodes().size == 1 }
+        rule.onNode(hasText("Dentist") and hasSetTextAction()).assertExists()
+        press("Save")
+        waitFor { app.store.events.size == start + 1 }
+        val new = app.store.events.last()
+        assertEquals(listOf("Dentist", "Hämeenkatu 1", ""), listOf(new.name, new.place, new.note))
+        assertEquals(app.store.events.first { it.uid == "1" }.calendar, new.calendar)
+    }
+
+    // The name of an event that is there already is only corrected
+    @Test
+    fun suggestsNothingForOldEvents() {
+        fill()
+        waitFor { isThere("Meeting") }
+        pressText("Meeting")
+        edit()
+        rule.onNode(hasText("Meeting") and hasSetTextAction()).performTextReplacement("den")
+        rule.waitForIdle()
+        rule.onNodeWithText("Hämeenkatu 1").assertDoesNotExist()
+    }
+
+    // The icon of the app is held
+    @Test
+    fun newEventFromTheIcon() {
+        ready()
+        val shortcuts = app.getSystemService(ShortcutManager::class.java)
+        waitFor { shortcuts.dynamicShortcuts.size == 1 }
+        val new = shortcuts.dynamicShortcuts.single()
+        assertEquals("New event", new.shortLabel.toString())
+        val intent = new.intent!!
+        // What is just being typed must stay
+        assertEquals(0, intent.flags and Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        assertEquals(MainActivity::class.java.name, intent.component!!.className)
+        rule.runOnUiThread { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(rule.activity, intent) }
+        waitFor { isThere("New event") && isThere("Name") }
     }
 
     @Test

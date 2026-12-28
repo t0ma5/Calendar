@@ -24,6 +24,7 @@ import calendar.app.data.place
 import calendar.app.data.placeLinks
 import calendar.app.data.ring
 import calendar.app.data.search
+import calendar.app.data.suggestions
 import calendar.app.data.textOf
 import calendar.app.data.tooLate
 import calendar.app.data.tooOld
@@ -333,6 +334,45 @@ class EventsTest {
         assertEquals(day("2027-05-05"), search(list, "birth", today).single().day)
         assertEquals(listOf(1L), search(list, " tamp  DENT ", today).map { it.event.id })
         assertTrue(search(list, "  ", today).isEmpty())
+    }
+
+    @Test
+    fun suggesting() {
+        val list = listOf(
+            event("2027-01-01T10:00", id = 1).copy(name = "Dentist", place = "Tampere"),
+            event("2027-02-01T10:00", id = 2).copy(name = "dentist ", place = "Turku"),
+            event("2027-03-01T10:00", id = 3).copy(name = "Call the dentist"),
+            event("2027-03-01T10:00", id = 4).copy(name = "Student"),
+            event("2027-03-01T10:00", id = 5).copy(name = "", note = "Dentist"),
+        )
+        fun found(typed: String) = suggestions(list, typed).map { it.id }
+        // The newest of a name, and names that begin so first
+        assertEquals(listOf(2L, 3L), found("Den"))
+        assertEquals(listOf(3L), found(" the d "))
+        assertEquals(emptyList<Long>(), found("entist"))
+        assertEquals(listOf(4L), found("STUDENT"))
+        // One letter says too little
+        assertEquals(emptyList<Long>(), found(" d "))
+        // Found in the middle of a word first, then at the start of one
+        assertEquals(listOf(9L), suggestions(listOf(event("2027-01-01T10:00", id = 9).copy(name = "Student dentist")), "dent").map { it.id })
+    }
+
+    @Test
+    fun usingANameAgain() {
+        val before = event("2027-01-01T10:00", id = 1).copy(name = "Dentist ", place = "Tampere", calendar = 2, note = "Card", reminder = Reminder.DAY)
+        val new = event("2027-05-01T12:00").copy(name = "den", calendar = 1)
+        assertEquals(new.copy(name = "Dentist", place = "Tampere", calendar = 2), new.named(before, isCalendarChosen = false))
+        // What was typed or chosen stays
+        assertEquals(new.copy(name = "Dentist", place = "Turku"), new.copy(place = "Turku").named(before, isCalendarChosen = true))
+    }
+
+    @Test
+    fun halfAnHour() {
+        val lesson = event("2027-01-04T10:00", "2027-01-04T11:00").copy(reminder = Reminder.HALF_HOUR)
+        assertEquals(listOf(Reminder.HALF_HOUR), tooLate(lesson, time("2027-01-04T09:31")))
+        assertTrue(tooLate(lesson, time("2027-01-04T09:29")).isEmpty())
+        assertEquals(Reminder.START, Reminder.HALF_HOUR.fitting(allDay = true))
+        assertEquals(listOf(Reminder.NEVER, Reminder.START, Reminder.DAY), Reminder.choices(allDay = true))
     }
 
     // 4 January 2027 is a Monday

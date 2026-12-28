@@ -64,6 +64,7 @@
     <string name="place">Place</string>
     <string name="note">Note</string>
     <string name="labelled">%1$s: %2$s</string>
+    <string name="use_again">Use again</string>
     <string name="type_name">Type a name first</string>
     <string name="ends_too_early">It ends before it starts</string>
     <string name="event_gone">This event is not here any more</string>
@@ -101,6 +102,7 @@
     <string name="reminder_never">None</string>
     <string name="reminder_start">When it starts</string>
     <string name="reminder_ten">10 minutes before</string>
+    <string name="reminder_half_hour">30 minutes before</string>
     <string name="reminder_hour">1 hour before</string>
     <string name="reminder_day">1 day before</string>
     <string name="reminder_that_day">On the day at %1$s</string>

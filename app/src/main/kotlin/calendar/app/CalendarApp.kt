@@ -6,6 +6,9 @@ import android.app.job.JobService
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
+import android.graphics.drawable.Icon
 import android.util.Log
 import calendar.app.data.Backup
 import calendar.app.data.Files
@@ -20,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class CalendarApp : Application() {
     // Work that goes on when a screen is left or the phone is rotated
@@ -50,6 +54,20 @@ class CalendarApp : Application() {
         refresh()
         backup.plan()
         scope.launch { files.clean() }
+        scope.launch { withContext(Dispatchers.IO) { addShortcut() } }
+    }
+
+    // "New event" when the icon of the app is held. Not in a file of the app: Android opens those with an empty app, and
+    // what is just being typed would be lost.
+    private fun addShortcut() {
+        try {
+            val new = ShortcutInfo.Builder(this, "new").setShortLabel(getString(R.string.new_event)).setIcon(Icon.createWithResource(this, R.drawable.ic_shortcut_new))
+                .setIntent(MainActivity.intent(this, MainActivity.NEW)).build()
+            getSystemService(ShortcutManager::class.java)?.dynamicShortcuts = listOf(new)
+        } catch (e: RuntimeException) {
+            // The app works without it
+            Log.w("Calendar", "No shortcut", e)
+        }
     }
 
     private fun refresh() {

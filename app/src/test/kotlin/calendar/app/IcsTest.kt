@@ -47,6 +47,7 @@ class IcsTest {
             base.copy(uid = "e", start = time("2028-02-29T00:00"), end = time("2028-03-01T00:00"), allDay = true, repeat = Repeat.YEAR, reminder = Reminder.DAY, skipped = setOf(day("2029-02-28"))),
             base.copy(uid = "f", start = time("2027-01-31T00:00"), end = time("2027-01-31T00:00"), allDay = true, reminder = Reminder.START, until = null),
             base.copy(uid = "g", start = time("2027-01-31T23:59"), end = time("2027-01-31T23:59"), reminder = Reminder.DAY, name = ""),
+            base.copy(uid = "l", reminder = Reminder.HALF_HOUR),
             base.copy(uid = "k", reminder = Reminder.DAY, second = Reminder.TEN_MINUTES),
             base.copy(uid = "l", start = time("2027-01-31T00:00"), end = time("2027-01-31T00:00"), allDay = true, reminder = Reminder.DAY, second = Reminder.START),
             // The start is a Sunday
@@ -156,6 +157,8 @@ class IcsTest {
         assertEquals(Reminder.HOUR to 0, reminder("TRIGGER;RELATED=END:-PT2H"))
         assertEquals(Reminder.HOUR to 0, reminder("TRIGGER;VALUE=DATE-TIME:20270104T110000Z"))
         assertEquals(Reminder.TEN_MINUTES to 1, reminder("TRIGGER:-PT15M"))
+        assertEquals(Reminder.HALF_HOUR to 0, reminder("TRIGGER:-PT30M"))
+        assertEquals(Reminder.HALF_HOUR to 1, reminder("TRIGGER:-PT25M"))
         assertEquals(Reminder.DAY to 1, reminder("TRIGGER:-P1W"))
         assertEquals(Reminder.HOUR to 0, reminder("TRIGGER:-PT10M", "TRIGGER:-PT1H"))
         // The same one twice

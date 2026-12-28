@@ -1,6 +1,7 @@
 package calendar.app
 
 import android.content.ContentResolver
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
@@ -135,7 +136,11 @@ class MainActivity : ComponentActivity() {
         const val EVENT = "event"
         const val DAY = "day"
 
-        // The plus of the widget
+        // The plus of the widget, and "New event" when the icon of the app is held
         const val NEW = "calendar.app.NEW"
+
+        // Opens the app as it is, with what is just being typed
+        fun intent(context: Context, action: String): Intent = Intent(action).setClass(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
 }

@@ -63,6 +63,7 @@ data class Words(private val resources: Resources, val today: LocalDate) {
         Reminder.NEVER -> resources.getString(R.string.reminder_never)
         Reminder.START -> if (allDay) resources.getString(R.string.reminder_that_day, time(MorningTime)) else resources.getString(R.string.reminder_start)
         Reminder.TEN_MINUTES -> resources.getString(R.string.reminder_ten)
+        Reminder.HALF_HOUR -> resources.getString(R.string.reminder_half_hour)
         Reminder.HOUR -> resources.getString(R.string.reminder_hour)
         Reminder.DAY -> if (allDay) resources.getString(R.string.reminder_day_before, time(MorningTime)) else resources.getString(R.string.reminder_day)
     }

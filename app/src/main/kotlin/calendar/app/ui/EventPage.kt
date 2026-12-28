@@ -24,7 +24,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -44,6 +46,7 @@ import calendar.app.data.Words
 import calendar.app.data.canMoveAll
 import calendar.app.data.changeAll
 import calendar.app.data.nextHour
+import calendar.app.data.suggestions
 import calendar.app.data.textOf
 import calendar.app.data.tooLate
 import calendar.app.data.weekdaysOf
@@ -74,6 +77,8 @@ private fun beforeSaver(isCopy: Boolean) = listSaver<Event?, String>(
     { event -> if (event == null || event.id != 0L || isCopy) emptyList() else pack(event) },
     { texts -> unpack(texts) },
 )
+
+private const val MOST_SUGGESTIONS = 3
 
 private enum class Ask { START_DAY, START_TIME, END_DAY, END_TIME, REPEAT, UNTIL, REMINDER, SECOND, CALENDAR, LEAVE, SAVE_WHICH, STOP }
 
@@ -211,6 +216,12 @@ fun EventPage(hands: Hands, words: Words, now: LocalDateTime, page: Page, given:
         typed = now.withAllDay(isOn).let { if (isUsual) it.copy(reminder = app.settings.usualReminder(isOn)) else it }
     }
 
+    // Only for an event that is typed here: another app and a copy bring their own place
+    val canSuggest = isNew && page.from == 0L && page.given == 0L
+    val alike = remember(store.events, store.calendars, canSuggest, event?.name) { if (canSuggest && event != null) suggestions(store.shown, event.name) else emptyList() }
+
+    fun take(now: Event, like: Event) = now.named(like, isCalendarChosen = now.calendar != old?.calendar)
+
     // Without what was there before nothing can be saved: a series would lose its first days
     val canSave = !isSaving && old != null
     ToolScreen(stringResource(if (isNew) R.string.new_event else R.string.edit_event), ::close, {
@@ -218,7 +229,9 @@ fun EventPage(hands: Hands, words: Words, now: LocalDateTime, page: Page, given:
     }) {
         if (event != null) {
             Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Form(hands, words, now, event, { typed = it }, { turnAllDay(event, it) }, { typed = event.onDays(it, picked ?: event.start.toLocalDate()) }, { ask = it }, nameProblem.takeIf { isChecked }, endProblem, repeatProblem, untilProblem)
+                // What would change nothing is left out
+                val suggested = alike.filter { take(event, it) != event }.take(MOST_SUGGESTIONS)
+                Form(hands, words, now, event, suggested, { typed = take(event, it) }, { typed = it }, { turnAllDay(event, it) }, { typed = event.onDays(it, picked ?: event.start.toLocalDate()) }, { ask = it }, nameProblem.takeIf { isChecked }, endProblem, repeatProblem, untilProblem)
             }
         }
     }
@@ -301,13 +314,25 @@ fun EventPage(hands: Hands, words: Words, now: LocalDateTime, page: Page, given:
 
 @Composable
 private fun Form(
-    hands: Hands, words: Words, now: LocalDateTime, event: Event, onChange: (Event) -> Unit, onAllDay: (Boolean) -> Unit, onDays: (Set<DayOfWeek>) -> Unit, onAsk: (Ask) -> Unit,
+    hands: Hands, words: Words, now: LocalDateTime, event: Event, suggested: List<Event>, onTake: (Event) -> Unit, onChange: (Event) -> Unit, onAllDay: (Boolean) -> Unit, onDays: (Set<DayOfWeek>) -> Unit, onAsk: (Ask) -> Unit,
     nameProblem: String?, endProblem: String?, repeatProblem: String?, untilProblem: String?,
 ) {
     val sentences = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done)
     Column(Modifier.page().padding(top = 12.dp, bottom = 32.dp), Arrangement.spacedBy(16.dp)) {
         val side = Modifier.padding(horizontal = SidePadding)
-        LineField(event.name, { onChange(event.copy(name = it.take(MOST_NAME))) }, stringResource(R.string.name), side, problem = nameProblem, keyboard = sentences)
+        // Also while one of the suggestions has the focus, for a keyboard with keys
+        var isNaming by remember { mutableStateOf(false) }
+        val focus = LocalFocusManager.current
+        Column(side.onFocusChanged { isNaming = it.hasFocus }, Arrangement.spacedBy(8.dp)) {
+            LineField(event.name, { onChange(event.copy(name = it.take(MOST_NAME))) }, stringResource(R.string.name), problem = nameProblem, keyboard = sentences)
+            if (isNaming && suggested.isNotEmpty()) {
+                Suggestions(suggested, hands.app.store.calendars.orEmpty()) {
+                    onTake(it)
+                    // The name is complete: the keyboard makes room for the rest
+                    focus.clearFocus()
+                }
+            }
+        }
         Setting(R.string.all_day, null, event.allDay, onAllDay)
         Row(side, Arrangement.spacedBy(12.dp)) {
             ChooseField(words.day(event.start.toLocalDate()), stringResource(R.string.starts), Modifier.weight(1f)) { onAsk(Ask.START_DAY) }

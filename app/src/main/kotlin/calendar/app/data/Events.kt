@@ -26,11 +26,12 @@ enum class Reminder(val minutes: Long?) {
     NEVER(null),
     START(0),
     TEN_MINUTES(10),
+    HALF_HOUR(30),
     HOUR(60),
     DAY(1_440),
     ;
 
-    fun fitting(allDay: Boolean) = if (allDay && (this == TEN_MINUTES || this == HOUR)) START else this
+    fun fitting(allDay: Boolean) = if (allDay && this != NEVER && this != DAY) START else this
 
     companion object {
         fun choices(allDay: Boolean) = if (allDay) listOf(NEVER, START, DAY) else entries
@@ -109,6 +110,10 @@ data class Event(
                 if (allDay) over < startOf(it + 1) else over <= startOf(it + 1)
             }
         }
+
+    // What an event from before can fill in. A place that was typed stays, and so does a calendar that was chosen.
+    fun named(like: Event, isCalendarChosen: Boolean) =
+        copy(name = like.name.trim(), place = place.ifBlank { like.place }, calendar = if (isCalendarChosen) calendar else like.calendar)
 
     // Without what has no meaning for this kind of event
     fun tidy(): Event {
@@ -423,6 +428,22 @@ fun excerpt(event: Event, parts: List<String>): String? {
 
 private const val BEFORE = 20
 private const val EXCERPT = 300
+
+// Names that begin like this, or have a word that does. Of the same name only the newest one, those that begin so first.
+fun suggestions(events: List<Event>, typed: String): List<Event> {
+    val start = typed.trim()
+    if (start.length < LEAST_TYPED) return emptyList()
+    return events.filter { hasWord(it.name, start) }.sortedByDescending { it.start }.distinctBy { it.name.trim().lowercase() }
+        .sortedByDescending { it.name.trim().startsWith(start, ignoreCase = true) }
+}
+
+private const val LEAST_TYPED = 2
+
+private fun hasWord(text: String, start: String): Boolean {
+    var at = text.indexOf(start, ignoreCase = true)
+    while (at > 0 && text[at - 1].isLetterOrDigit()) at = text.indexOf(start, at + 1, ignoreCase = true)
+    return at >= 0
+}
 
 // Every word must be somewhere in the event
 fun search(events: List<Event>, words: String, today: LocalDate): List<Occurrence> {

@@ -93,7 +93,7 @@ class Widget(private val context: Context, private val store: Store, private val
         views.setTextColor(R.id.widget_empty, look.quiet)
         views.setViewVisibility(R.id.widget_empty, if (next.isEmpty()) View.VISIBLE else View.GONE)
         views.setOnClickPendingIntent(R.id.widget, start(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)))
-        views.setOnClickPendingIntent(R.id.widget_new, start(Intent(MainActivity.NEW)))
+        views.setOnClickPendingIntent(R.id.widget_new, start(MainActivity.intent(context, MainActivity.NEW)))
         views.removeAllViews(R.id.widget_rows)
         for (one in next) views.addView(R.id.widget_rows, row(one, words, look, calendars[one.event.calendar]))
         return views
