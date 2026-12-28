@@ -271,9 +271,9 @@ fun <T> ChoiceBox(title: String, choices: List<Pair<T, String>>, chosen: T, onCl
     }
 }
 
-// Looks like a text field, but opens a box. label: null = said only to screen readers, with "spoken".
+// Looks like a text field, but opens a box. label: null = said only to screen readers, with "spoken". note: good to know, but not wrong.
 @Composable
-fun ChooseField(value: String, spoken: String, modifier: Modifier = Modifier, label: String? = spoken, problem: String? = null, square: Color? = null, onClick: () -> Unit) {
+fun ChooseField(value: String, spoken: String, modifier: Modifier = Modifier, label: String? = spoken, problem: String? = null, square: Color? = null, note: String? = null, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val all = stringResource(R.string.labelled, spoken, value)
     Column(modifier, Arrangement.spacedBy(6.dp)) {
@@ -293,6 +293,9 @@ fun ChooseField(value: String, spoken: String, modifier: Modifier = Modifier, la
         ) {
             if (square != null) Box(Modifier.size(12.dp).background(square))
             Text(value, Modifier.clearAndSetSemantics {}, scheme.onSurface, style = MaterialTheme.typography.bodyLarge)
+        }
+        if (note != null) {
+            Text(note, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, scheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
         if (problem != null) {
             Text(problem, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, scheme.error, style = MaterialTheme.typography.bodySmall)

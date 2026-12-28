@@ -351,6 +351,12 @@ fun dueRings(events: List<Event>, last: Long, now: Long, zone: ZoneId): List<Rin
     }.minWithOrNull(compareBy<Ring> { it.occurrence.over.millis(zone) <= now }.thenBy { it.occurrence.start })
 }.sortedBy { it.at }
 
+// Those of an event that is typed now, whose time is over already: nobody is told any more. Not for what is over itself.
+fun tooLate(event: Event, now: LocalDateTime): List<Reminder> {
+    val one = Occurrence(event, event.start)
+    return if (one.over <= now) emptyList() else event.reminders.filter { one.remindAt(it) <= now }
+}
+
 // "In 10 minutes" was pressed on the reminder of this day. at: when it comes again, in milliseconds.
 data class Later(val event: Long, val day: LocalDate, val at: Long)
 

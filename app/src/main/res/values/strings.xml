@@ -105,6 +105,10 @@
     <string name="reminder_day">1 day before</string>
     <string name="reminder_that_day">On the day at %1$s</string>
     <string name="reminder_day_before">The day before at %1$s</string>
+    <string name="too_late">This time is over already, so nothing will come</string>
+    <string name="too_late_once">This time is over already. It comes from the next one on.</string>
+    <string name="saved_too_late">Saved, but the time of the reminder is over already</string>
+    <string name="saved_too_late_once">Saved. The time of the reminder is over already, it comes from the next one on.</string>
     <string name="remind_again">In 10 minutes</string>
     <string name="reminders_off">This phone doesn\'t show the reminders of this app.</string>
 

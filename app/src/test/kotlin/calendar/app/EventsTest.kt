@@ -25,6 +25,7 @@ import calendar.app.data.placeLinks
 import calendar.app.data.ring
 import calendar.app.data.search
 import calendar.app.data.textOf
+import calendar.app.data.tooLate
 import calendar.app.data.tooOld
 import calendar.app.data.upcoming
 import java.time.DayOfWeek
@@ -208,6 +209,17 @@ class EventsTest {
         val daily = lesson.copy(repeat = Repeat.DAY)
         assertEquals(listOf(day("2027-01-08")), due("2027-01-08T08:00", "2027-01-08T10:30", daily))
         assertEquals(listOf(day("2027-01-09")), due("2027-01-08T08:00", "2027-01-08T11:30", daily))
+    }
+
+    @Test
+    fun typedTooLate() {
+        val soon = event("2027-01-04T10:00", "2027-01-04T11:00").copy(reminder = Reminder.HOUR, second = Reminder.TEN_MINUTES)
+        assertEquals(emptyList<Reminder>(), tooLate(soon, time("2027-01-04T08:59")))
+        assertEquals(listOf(Reminder.HOUR), tooLate(soon, time("2027-01-04T09:00")))
+        assertEquals(listOf(Reminder.HOUR, Reminder.TEN_MINUTES), tooLate(soon, time("2027-01-04T09:55")))
+        // Over itself: nobody expects anything
+        assertEquals(emptyList<Reminder>(), tooLate(soon, time("2027-01-04T11:00")))
+        assertEquals(listOf(Reminder.START), tooLate(event("2027-01-04T00:00", allDay = true).copy(reminder = Reminder.START), time("2027-01-04T12:00")))
     }
 
     @Test

@@ -74,6 +74,7 @@ deleting asks "Only this one" or "All". If the other days can't move along, for 
 **Reminders** are none, at the start, or 10 minutes, 1 hour or 1 day before. For all-day events: at 9:00 on the day or the day before.
 An event can have two of them. If both were missed there is one notification, not two, and what is on today comes before tomorrow.
 New events get the usual reminder from the settings. There is one for events with a time and one for all-day events.
+If the time of a reminder is over already when the event is saved, nothing comes, and the app says so.
 "In 10 minutes" in the notification puts it off, as often as you like, until the event is changed or over.
 The app sets one exact alarm, for the next reminder only, and sets it again when that one has rung, an event changes, the phone restarts,
 the clock or time zone changes, or the app is updated. A reminder missed while the phone was off comes when it is on again, if the event

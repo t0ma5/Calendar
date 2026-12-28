@@ -45,6 +45,7 @@ import calendar.app.data.canMoveAll
 import calendar.app.data.changeAll
 import calendar.app.data.nextHour
 import calendar.app.data.textOf
+import calendar.app.data.tooLate
 import calendar.app.data.weekdaysOf
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -89,7 +90,7 @@ private fun newEvent(page: Page, given: Event?, store: Store, settings: Settings
 
 // onSaved: the event and the day where it is now
 @Composable
-fun EventPage(hands: Hands, words: Words, page: Page, given: Event?, onClose: () -> Unit, onSaved: (Long, LocalDate) -> Unit) {
+fun EventPage(hands: Hands, words: Words, now: LocalDateTime, page: Page, given: Event?, onClose: () -> Unit, onSaved: (Long, LocalDate) -> Unit) {
     val app = hands.app
     val store = app.store
     // As it was when the page was opened, and as it is typed now
@@ -153,6 +154,10 @@ fun EventPage(hands: Hands, words: Words, page: Page, given: Event?, onClose: ()
             try {
                 val id = work()
                 if (page.id != 0L) app.reminders.forget(page.id)
+                // The note below the reminder may never have been on the screen
+                val isOther = isNew || event?.start != old?.start || event?.reminders != old?.reminders
+                val late = if (event == null || !isOther) emptyList() else tooLate(event, LocalDateTime.now())
+                if (late.isNotEmpty() && late == event?.reminders) hands.messages.show(app.getString(if (event.repeat == Repeat.NEVER) R.string.saved_too_late else R.string.saved_too_late_once))
                 onSaved(id, day)
             } catch (e: CancellationException) {
                 throw e
@@ -213,7 +218,7 @@ fun EventPage(hands: Hands, words: Words, page: Page, given: Event?, onClose: ()
     }) {
         if (event != null) {
             Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Form(hands, words, event, { typed = it }, { turnAllDay(event, it) }, { typed = event.onDays(it, picked ?: event.start.toLocalDate()) }, { ask = it }, nameProblem.takeIf { isChecked }, endProblem, repeatProblem, untilProblem)
+                Form(hands, words, now, event, { typed = it }, { turnAllDay(event, it) }, { typed = event.onDays(it, picked ?: event.start.toLocalDate()) }, { ask = it }, nameProblem.takeIf { isChecked }, endProblem, repeatProblem, untilProblem)
             }
         }
     }
@@ -296,7 +301,7 @@ fun EventPage(hands: Hands, words: Words, page: Page, given: Event?, onClose: ()
 
 @Composable
 private fun Form(
-    hands: Hands, words: Words, event: Event, onChange: (Event) -> Unit, onAllDay: (Boolean) -> Unit, onDays: (Set<DayOfWeek>) -> Unit, onAsk: (Ask) -> Unit,
+    hands: Hands, words: Words, now: LocalDateTime, event: Event, onChange: (Event) -> Unit, onAllDay: (Boolean) -> Unit, onDays: (Set<DayOfWeek>) -> Unit, onAsk: (Ask) -> Unit,
     nameProblem: String?, endProblem: String?, repeatProblem: String?, untilProblem: String?,
 ) {
     val sentences = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done)
@@ -318,10 +323,12 @@ private fun Form(
             ChooseField(event.until?.let { words.fullDay(it) } ?: stringResource(R.string.for_ever), stringResource(R.string.repeat_until), side, problem = untilProblem) { onAsk(Ask.UNTIL) }
         }
         val reminder = event.reminder.fitting(event.allDay)
-        ChooseField(words.reminder(reminder, event.allDay), stringResource(R.string.reminder), side) { onAsk(Ask.REMINDER) }
+        val late = tooLate(event, now)
+        val lateNote = stringResource(if (event.repeat == Repeat.NEVER) R.string.too_late else R.string.too_late_once)
+        ChooseField(words.reminder(reminder, event.allDay), stringResource(R.string.reminder), side, note = lateNote.takeIf { reminder in late }) { onAsk(Ask.REMINDER) }
         if (reminder != Reminder.NEVER) {
             val second = event.second.fitting(event.allDay).takeIf { it != reminder } ?: Reminder.NEVER
-            ChooseField(words.reminder(second, event.allDay), stringResource(R.string.second_reminder), side) { onAsk(Ask.SECOND) }
+            ChooseField(words.reminder(second, event.allDay), stringResource(R.string.second_reminder), side, note = lateNote.takeIf { second in late }) { onAsk(Ask.SECOND) }
             RemindersOff(hands)
         }
         val calendars = hands.app.store.calendars.orEmpty()

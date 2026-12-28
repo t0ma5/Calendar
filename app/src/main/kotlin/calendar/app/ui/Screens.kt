@@ -298,7 +298,7 @@ fun Screens(app: CalendarApp, file: Uri?, onFileTaken: () -> Unit, wanted: Wante
             when (page.kind) {
                 Kinds.MAIN -> MainPage(hands, words, now, day, { day = it.coerceIn(FirstDay, LastDay) }, isWeek, { isWeek = it }) { pages = pages + it }
                 Kinds.SHOW -> ShowPage(hands, words, page, ::close, { pages = pages + Page(Kinds.EVENT, day = it, from = page.id) }) { pages = pages + Page(Kinds.EVENT, page.id, it) }
-                Kinds.EVENT -> EventPage(hands, words, page, given[page.given], ::close) { id, on ->
+                Kinds.EVENT -> EventPage(hands, words, now, page, given[page.given], ::close) { id, on ->
                     goBack(page)
                     day = on.coerceIn(FirstDay, LastDay)
                     // Saving can take a moment, and another page may be on top by now. The page below shows it as it is now:

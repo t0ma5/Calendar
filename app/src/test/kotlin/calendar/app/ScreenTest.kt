@@ -33,8 +33,10 @@ import calendar.app.data.upcoming
 import java.io.File
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -389,6 +391,24 @@ class ScreenTest {
         assertEquals(emptySet<LocalDate>(), app.store.events.single { it.repeat == Repeat.WEEK }.skipped)
         // The page below shows the copy
         waitFor { hasLabel("Edit") && !isThere("Every week") }
+    }
+
+    @Test
+    fun saysWhenAReminderIsTooLate() {
+        ready()
+        val soon = LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES).plusMinutes(5)
+        fun millis(time: LocalDateTime) = time.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        rule.runOnUiThread {
+            app.settings.reminder = Reminder.TEN_MINUTES
+            val intent = Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI).putExtra(CalendarContract.Events.TITLE, "Bus")
+                .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, millis(soon)).putExtra(CalendarContract.EXTRA_EVENT_END_TIME, millis(soon.plusHours(1)))
+            InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(rule.activity, intent)
+        }
+        waitFor { isThere("Bus") && isThere("This time is over already, so nothing will come") }
+        rule.onNodeWithText("This time is over already, so nothing will come").performScrollTo()
+        picture("too-late")
+        press("Save")
+        waitFor { app.store.events.size == 1 && isThere("Saved, but the time of the reminder is over already") }
     }
 
     @Test
