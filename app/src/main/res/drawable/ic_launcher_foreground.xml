@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The page of a calendar with one day on it, drawn with lines -->
+<!-- The page of a calendar with one day on it, drawn with lines. The rectangle is in the middle, the two rings on top do not count -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:pathData="M35,39h38v35h-38zM35,50h38M45,34v9M63,34v9M59,60h5v5h-5z"
+        android:pathData="M35,36h38v36h-38zM35,47h38M45,31v9M63,31v9M59,57h5v5h-5z"
         android:strokeColor="#FFFFFFFF"
         android:strokeWidth="4"
         android:strokeLineCap="butt"
