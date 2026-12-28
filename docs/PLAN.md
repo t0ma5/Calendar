@@ -5,8 +5,8 @@ English only, dark by default. No internet permission, no Google Play services, 
 
 A step is done when its tests are green. Nothing is built, locally or on GitHub, before the owner says so.
 
-**28 December 2026:** all steps are written, the tests are green on GitHub, and test versions are out. The owner tried 0.1.11 on a phone,
-with reminders and the widget, and it works. Still open: whether reminders come on time after many days in the background.
+**28 December 2026:** all steps are written, the tests are green on GitHub, and the app is out. The owner tried 0.1.11 on a phone,
+with reminders and the widget, then 0.1.19 with names from before, "New event" on the icon and 30 minutes before, and it works. Still open: whether reminders come on time after many days in the background.
 
 ## Decided by the owner, 27 December 2026
 
