@@ -20,7 +20,8 @@ with reminders and the widget, and it works. Still open: whether reminders come 
 - 24-hour time everywhere, whatever the phone is set to.
 - On 28 December added: several days of the week and every 2 weeks, a page that only shows an event, "Add to calendar" from other
   apps, "In 10 minutes" on a reminder, and a widget. After the first try on a phone also: a second reminder, a usual reminder for all-day
-  events, links in the place and the note, copies of an event, and sharing one event.
+  events, links in the place and the note, copies of an event, and sharing one event. Then a reminder 30 minutes before, names from before,
+  and "New event" on the icon of the app.
 - The events in the week view stay smaller than the 48 dp of the design: seven days don't fit a phone otherwise.
 
 Taken over from Contacts and Messages, not asked again: new code in Kotlin and Compose instead of a fork, the name of the package,
@@ -42,6 +43,7 @@ Android 11 and up, AGPL-3.0, tests on GitHub.
 5. **Release**: icon, README with pictures, first signed APK for others.
 6. **More**: days of the week, a page to look at, events from other apps, reminders again in 10 minutes, a widget.
 7. **Small helpers**: second reminder, links, copy, share.
+8. **Less typing**: names from before, "New event" on the icon, 30 minutes before.
 
 Whether reminders come on time can't be seen in tests, so new versions are tried on a real phone.
 
@@ -52,7 +54,7 @@ Whether reminders come on time can't be seen in tests, so new versions are tried
 | Month | Title row with "December 2026", search, plus and menu. Tabs: Month, Week. The grid, at most three color squares under a day. Below it the events of the chosen day. Swipe for the next month, a tap on the title chooses a date |
 | Week | Seven days, all-day events at the top, hours below, a line for now. Events have a thin border and their color square. On a narrow phone names are cut, a tap shows the event |
 | Event | Only to look at: name, when, repeat, reminder, calendar, place, note. What is not set is left out. Edit and delete at the top, copy and share in the menu |
-| Edit event | Name, all day, start, end, repeat (and until when), reminder, calendar, place, note. Name and time first. What was typed stays if the app is closed |
+| Edit event | Name, all day, start, end, repeat (and until when), reminder, calendar, place, note. Name and time first. Below the name up to three names from before. What was typed stays if the app is closed |
 | Calendars | Name and color, show or hide, add, rename, delete. Events of a hidden calendar still remind you |
 | Search | In the place of the title row: name, place and note. What was found is bright, the words around it are quiet. If it is only in the note, that piece of the note is shown. Hidden calendars are left out |
 | Widget | The day, a plus, and what comes next, as many as fit. A tap shows the event. Dark or light like the app |
@@ -71,7 +73,7 @@ begins on is always one of them. With "every 2 weeks" weeks begin on Monday, wha
 they are shown. An event on the 31st comes on the last day of shorter months, one on 29 February on the 28th in other years. Editing or
 deleting asks "Only this one" or "All". If the other days can't move along, for example into a week that is left out, there is only "Only this one". "Only this one" leaves out that day, and an edited one becomes an event of its own.
 
-**Reminders** are none, at the start, or 10 minutes, 1 hour or 1 day before. For all-day events: at 9:00 on the day or the day before.
+**Reminders** are none, at the start, or 10 minutes, 30 minutes, 1 hour or 1 day before. For all-day events: at 9:00 on the day or the day before.
 An event can have two of them. If both were missed there is one notification, not two, and what is on today comes before tomorrow.
 New events get the usual reminder from the settings. There is one for events with a time and one for all-day events.
 If the time of a reminder is over already when the event is saved, nothing comes, and the app says so.
@@ -94,6 +96,13 @@ with an alarm that doesn't wake the phone. Its font is that of the phone: home s
 
 **Links** are found by the app itself, only web, email and phone. Everything else in a note stays text, as notes can come from others.
 A phone number is only typed in, never called. The place is looked for on the map, unless it has a web address in it.
+
+**Names from before** are shown from the second letter on, only for a new event that is typed here. They are the newest events of each name,
+without those of hidden calendars. One of them fills in its name, its place if none is typed yet, and its calendar if none was chosen.
+Time, note and reminder stay as they are. Nothing extra is saved for it.
+
+**"New event" on the icon** is set by the app when it starts, not in a file of the app: Android opens those with an empty app, and what is
+just being typed would be lost.
 
 **A copy** is one event on another day and doesn't repeat. It asks for the day first.
 

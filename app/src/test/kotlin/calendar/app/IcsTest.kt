@@ -47,7 +47,7 @@ class IcsTest {
             base.copy(uid = "e", start = time("2028-02-29T00:00"), end = time("2028-03-01T00:00"), allDay = true, repeat = Repeat.YEAR, reminder = Reminder.DAY, skipped = setOf(day("2029-02-28"))),
             base.copy(uid = "f", start = time("2027-01-31T00:00"), end = time("2027-01-31T00:00"), allDay = true, reminder = Reminder.START, until = null),
             base.copy(uid = "g", start = time("2027-01-31T23:59"), end = time("2027-01-31T23:59"), reminder = Reminder.DAY, name = ""),
-            base.copy(uid = "l", reminder = Reminder.HALF_HOUR),
+            base.copy(uid = "m", reminder = Reminder.HALF_HOUR),
             base.copy(uid = "k", reminder = Reminder.DAY, second = Reminder.TEN_MINUTES),
             base.copy(uid = "l", start = time("2027-01-31T00:00"), end = time("2027-01-31T00:00"), allDay = true, reminder = Reminder.DAY, second = Reminder.START),
             // The start is a Sunday

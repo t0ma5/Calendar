@@ -21,6 +21,7 @@ The real app with made-up events.
     <td align="center"><img src="docs/pictures/search.png" width="200" alt="Search"><br><sub>Search</sub></td>
     <td align="center"><img src="docs/pictures/light.png" width="200" alt="Light theme"><br><sub>Light theme</sub></td>
     <td align="center"><img src="docs/pictures/widget.png" width="200" alt="Widget"><br><sub>Widget</sub></td>
+    <td align="center"><img src="docs/pictures/names.png" width="200" alt="Names from before"><br><sub>Names from before</sub></td>
   </tr>
 </table>
 
@@ -28,7 +29,9 @@ The real app with made-up events.
 
 - **Month** with the events of the chosen day, and **week** with its hours. Dark and light.
 - **Repeats**: every day, week, 2 weeks, month or year, for ever or until a date. By weeks also on several days, such as Monday and Thursday. Change or delete one day or all.
-- **One or two reminders** for each event, such as 1 day and 1 hour before, also after a restart of the phone. "In 10 minutes" in the notification brings it back later. New events can have a usual one, all-day events another.
+- **One or two reminders** for each event, such as 1 day and 30 minutes before, also after a restart of the phone. "In 10 minutes" in the notification brings it back later. New events can have a usual one, all-day events another.
+- **Names from before**: type the first letters, and an event you had already fills in its name, place and calendar.
+- **New event** also when you hold the icon of the app.
 - **A page for each event** that only shows it, so nothing is changed by accident. Edit and delete are at the top.
 - **Links**: a tap on a web address, an email address or a phone number in the note opens the right app, a tap on the place opens your map.
 - **Copy** an event to another day, for what comes again but not regularly.
