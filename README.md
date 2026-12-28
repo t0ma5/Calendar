@@ -4,7 +4,7 @@ Minimalist offline calendar for Android 11+ on phones with arm64. No internet pe
 
 **[Download](https://github.com/t0ma5/Calendar/releases)**, about 3 MB.
 
-**State:** a test version. It passes its tests, but was never tried on a phone. Don't use it as your only calendar yet.
+**State:** a test version. It passes its tests and works on a real phone, but has not been in daily use for long. Don't use it as your only calendar yet.
 
 ## How it looks
 

@@ -5,8 +5,8 @@ English only, dark by default. No internet permission, no Google Play services, 
 
 A step is done when its tests are green. Nothing is built, locally or on GitHub, before the owner says so.
 
-**27 December 2026:** all steps are written. The tests are green on GitHub, and test versions are out. It was not tried on a phone yet:
-above all whether reminders come on time.
+**28 December 2026:** all steps are written, the tests are green on GitHub, and test versions are out. The owner tried 0.1.11 on a phone,
+with reminders and the widget, and it works. Still open: whether reminders come on time after many days in the background.
 
 ## Decided by the owner, 27 December 2026
 
@@ -41,7 +41,7 @@ Android 11 and up, AGPL-3.0, tests on GitHub.
 5. **Release**: icon, README with pictures, first signed APK for others.
 6. **More**: days of the week, a page to look at, events from other apps, reminders again in 10 minutes, a widget.
 
-Try it on a real phone after step 2: whether reminders come on time can't be seen in tests. Don't rely on it alone before step 4.
+Whether reminders come on time can't be seen in tests, so new versions are tried on a real phone.
 
 ## Pages
 
@@ -74,7 +74,7 @@ deleting asks "Only this one" or "All". If the other days can't move along, for 
 The app sets one exact alarm, for the next reminder only, and sets it again when that one has rung, an event changes, the phone restarts,
 the clock or time zone changes, or the app is updated. A reminder missed while the phone was off comes when it is on again, if the event
 isn't over. Android is asked for notifications when the first reminder is set. If the answer is no, the event is saved anyway and a notice says
-that reminders are off. Some phones stop apps in the background to save battery: to check on a real phone.
+that reminders are off. Some phones stop apps in the background to save battery: only longer use shows it.
 
 **The database** is Android's own SQLite with three tables: `calendars`, `events` and `skipped` (days left out of a repeat). No Room: three
 small tables don't need it, and the other apps don't have it either. One calendar, "My calendar", is there from the start and the last one can't be deleted.
